@@ -365,7 +365,7 @@ pub(super) fn run(mut context: tauri::Context<tauri::Wry>, uninstall_only: bool)
     config.identifier = "com.vstarstrap.installer".into();
     let window = &mut config.app.windows[0];
     window.label = "installer".into();
-    window.title = "VStarstrap 安装程序".into();
+    window.title = "VStarstrap. 安装程序".into();
     window.url = tauri::WebviewUrl::App("installer/index.html".into());
     window.width = 950.;
     window.height = 620.;

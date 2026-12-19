@@ -1,6 +1,6 @@
 export const en = {
   lang: 'en', locale: 'en_US', other: '简体中文', short: '中文',
-  homeTitle: 'VStarstrap · Roblox launcher for Windows', downloadTitle: 'Download for Windows | VStarstrap',
+  homeTitle: 'VStarstrap. — Roblox launcher for Windows', downloadTitle: 'Download for Windows | VStarstrap.',
   description: 'Manage Roblox Player and Studio, customize fonts and Mods, control game audio, rejoin a server and save your last 30 seconds with VStarstrap for Windows.',
   downloadDescription: 'Get the VStarstrap installer for Windows x64. Check system requirements, release notes and installation instructions.',
   skip: 'Skip to content', navigation: 'Main', menu: 'Toggle navigation', footer: 'Resources',
@@ -32,7 +32,7 @@ export const en = {
     ['How do I install or remove VStarstrap?', 'Get the installer from the {download} and follow the wizard. To uninstall, quit VStarstrap, find it in Windows Settings → Apps and select Uninstall. Your configuration is kept by default.'],
     ['Why do some FastFlags have no effect?', 'Roblox Player may ignore unsupported flags and flags outside its allowlist. Check the allowlist labels on the FastFlags page and restart the client after saving.'],
     ['How do I open the in-game overlay?', 'Enable the overlay under Integrations and press {overlay} while playing. If the shortcut is in use, try {fallback} or set your own shortcut. Press Esc to return to the game.'],
-    ['How do I set up instant replay?', 'The Windows installer includes FFmpeg. Keep VStarstrap running with the overlay and automatic replay enabled. Once ready, press {save} to save a clip to Videos / VStarstrap. See the {guide} for details.'],
+    ['How do I set up instant replay?', 'The Windows installer includes FFmpeg. Keep VStarstrap running with the overlay and automatic replay enabled. Once ready, press {save} to save a clip to Videos / VStarstrap See the {guide} for details.'],
     ['How can I report a problem?', 'Check the {guide} first. If you still need help, open a ticket on {issues} with your Windows and VStarstrap versions and steps to reproduce. Remove personal information and credentials before posting.'],
   ],
   downloadLink: 'download page', report: 'Report an issue', discussionsLabel: 'Discussions', prLabel: 'Submit a PR', versions: 'Release history', license: 'Licenses',
@@ -40,7 +40,7 @@ export const en = {
   projectNoteBody: 'VStarstrap is a personal aesthetic project that started simply because I wanted a Material 3 Expressive Roblox launcher. Regular or stable updates aren’t guaranteed, and most features may remain experimental long-term. Have an idea for a feature? Share it in {discussions} (I review and collect ideas there), or open {issues} or a {pulls}.',
   disclaimer: 'VStarstrap is an independent third-party project, not affiliated with Roblox Corporation.',
   downloads: {
-    title: 'Download VStarstrap', subtitle: 'Windows 10 / 11 · x64', installerAlt: 'Welcome screen of the VStarstrap setup wizard',
+    title: 'Download VStarstrap.', subtitle: 'Windows 10 / 11 · x64', installerAlt: 'Welcome screen of the VStarstrap setup wizard',
     loading: 'Checking available versions…', ready: 'Latest stable release', unpublished: 'No stable release yet', missing: 'No x64 installer available', error: 'Couldn’t check for updates',
     preview: 'Latest preview', previewDirect: 'Download preview', previewWarning: 'Try new features early. This preview may be unstable.',
     proxy: 'GH Proxy mirror', proxyNote: 'If GitHub is slow, try the third-party GH Proxy mirror. Check the SHA-256 below before running the installer.',

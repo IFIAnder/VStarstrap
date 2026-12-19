@@ -3,7 +3,7 @@
 
   const MODE_META = {
     install: {
-      heroTitle: 'VStarstrap',
+      heroTitle: 'VStarstrap.',
       heroSub: 'Roblox 启动器安装程序',
       primaryBtn: '安装',
       startBtn: '开始安装',
@@ -12,7 +12,7 @@
       steps: ['检查目录', '写入程序文件', '写入快捷方式与协议']
     },
     uninstall: {
-      heroTitle: '卸载 VStarstrap',
+      heroTitle: '卸载 VStarstrap.',
       heroSub: '移除程序与快捷方式',
       primaryBtn: '卸载',
       startBtn: '确认卸载',
@@ -21,7 +21,7 @@
       steps: ['检查进程', '移除协议与快捷方式', '删除程序文件']
     },
     update: {
-      heroTitle: 'VStarstrap',
+      heroTitle: 'VStarstrap.',
       heroSub: '正在获取最新版本',
       primaryBtn: '下载最新版',
       startBtn: '下载最新版',
@@ -181,7 +181,7 @@
       `<span class="ico">${window.VStarstrapIcons.svg(isUninstall ? 'trash' : 'download')}</span><span>${!isUninstall && installedPath ? '重新安装' : meta.primaryBtn}</span>`;
     document.getElementById('menuSwitchMode').innerHTML = isUninstall
       ? `<span class="ico sm">${window.VStarstrapIcons.svg('download')}</span><span>切换到安装</span>`
-      : `<span class="ico sm">${window.VStarstrapIcons.svg('trash')}</span><span>卸载 VStarstrap</span>`;
+      : `<span class="ico sm">${window.VStarstrapIcons.svg('trash')}</span><span>卸载 VStarstrap.</span>`;
 
     // Options
     document.getElementById('optionsInstallGroup').style.display = isUninstall ? 'none' : 'flex';

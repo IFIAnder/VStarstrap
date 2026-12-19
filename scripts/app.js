@@ -307,7 +307,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   async function confirmAction(text) {
-    return isTauri ? confirm(text, { title: 'VStarstrap', kind: 'warning' }) : window.confirm(text);
+    return isTauri ? confirm(text, { title: 'VStarstrap.', kind: 'warning' }) : window.confirm(text);
   }
 
   async function runOperation(event, payload) {
@@ -1267,7 +1267,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       const pill = document.getElementById('topChannelText');
       pill.textContent = `${state.deployment.channel} · ${status}`;
       pill.title = pill.textContent;
-      document.getElementById('heroTitle').textContent = updatingPlayer ? '正在更新 Player' : launching ? '正在启动' : activityLabel ? '正在游玩' : clientStatus.studioRunning ? 'Roblox Studio 运行中' : clientStatus.playerRunning ? 'Roblox 正在运行' : state.desktopReady ? 'VStarstrap 已就绪' : 'VStarstrap';
+      document.getElementById('heroTitle').textContent = updatingPlayer ? '正在更新 Player' : launching ? '正在启动' : activityLabel ? '正在游玩' : clientStatus.studioRunning ? 'Roblox Studio 运行中' : clientStatus.playerRunning ? 'Roblox 正在运行' : state.desktopReady ? 'VStarstrap. 已就绪' : 'VStarstrap.';
     }
     document.querySelector('#splashPreviewBox .launch-sub').textContent = `更新渠道 · ${state.deployment.channel}`;
     renderDeploymentStatus();

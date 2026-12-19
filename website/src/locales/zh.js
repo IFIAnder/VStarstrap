@@ -1,6 +1,6 @@
 export const zh = {
   lang: 'zh-CN', locale: 'zh_CN', other: 'English', short: 'EN',
-  homeTitle: 'VStarstrap · Windows 上的 Roblox 启动器', downloadTitle: '下载 Windows 版 | VStarstrap',
+  homeTitle: 'VStarstrap. — Windows 上的 Roblox 启动器', downloadTitle: '下载 Windows 版 | VStarstrap.',
   description: '用 VStarstrap 管理 Roblox Player 和 Studio，设置字体与 Mods，在游戏中调节音量、重连房间，或保存最近 30 秒的回放。',
   downloadDescription: '获取 VStarstrap Windows x64 安装包，查看版本、系统要求、安装步骤和更新记录。',
   skip: '跳到主要内容', navigation: '主导航', menu: '展开或收起导航', footer: '更多资源',
@@ -40,7 +40,7 @@ export const zh = {
   projectNoteBody: 'VStarstrap 纯属开发者个人审美的产物，初衷只是想做一款 Material 3 Expressive 风格的 Roblox 启动器。项目不保证稳定或定期更新，大多数功能也可能长期处于实验性状态。如果有想要的新功能，欢迎去 {discussions} 交流（我会定期查看并收录），也可以直接提交 {issues} 或发起 {pulls}。',
   disclaimer: 'VStarstrap 是独立的第三方项目，与 Roblox Corporation 无隶属关系。',
   downloads: {
-    title: '下载 VStarstrap', subtitle: 'Windows 10 / 11 · x64', installerAlt: 'VStarstrap 安装向导的开始页面',
+    title: '下载 VStarstrap.', subtitle: 'Windows 10 / 11 · x64', installerAlt: 'VStarstrap 安装向导的开始页面',
     loading: '正在检查可用版本…', ready: '最新正式版', unpublished: '正式版本尚未发布', missing: '暂无 x64 安装包', error: '暂时无法获取版本信息',
     preview: '最新测试版', previewDirect: '下载测试版', previewWarning: '测试版可能存在稳定性问题，适合想提前体验新功能的用户。',
     proxy: 'GH Proxy 加速', proxyNote: 'GitHub 下载慢时可用 GH Proxy。通过第三方下载后，请核对下方的 SHA-256。',

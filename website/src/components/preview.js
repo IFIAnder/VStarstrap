@@ -40,7 +40,7 @@ function dashboard(t) {
     <div class="rail">${logo()}${['dashboard','hub','tune','flag','puzzle','palette','cloud'].map(i=>`<span>${icon(i)}</span>`).join('')}${icon('layout')}</div>
     <div class="pane">
       <div class="bar"><b>${t.overview}</b><span class="status">LIVE · ${t.ready}</span>${icon('moon','light-only')}${icon('sun','dark-only')}${icon('code')}<span class="controls">${icon('windowMinimize')}${icon('windowMaximize')}${icon('close')}</span></div>
-      <div class="launch-banner"><div><span class="tag">${t.installed}</span> <span class="tag">${t.live}</span><strong>VStarstrap</strong><small>LIVE · 144 FPS · ${t.renderer}</small></div>
+      <div class="launch-banner"><div><span class="tag">${t.installed}</span> <span class="tag">${t.live}</span><strong>VStarstrap.</strong><small>LIVE · 144 FPS · ${t.renderer}</small></div>
         <div class="launch-action"><b>${icon('play')}${t.launch}</b><span>${icon('chevronDown')}</span></div>
       </div>
       <div class="stats">${tiles.map(([title,i,note,sub,shape])=>`<div><span>${title}<m3e-shape name="${shape}">${icon(i)}</m3e-shape></span><strong>${note}</strong><small>${sub}</small></div>`).join('')}</div>
@@ -52,7 +52,7 @@ function dashboard(t) {
 function compact(t) {
   return `<div class="compact window">
     <div class="compact-bar">Roblox Player ${icon('windowMinimize')}</div>
-    ${logo()}<strong>VStarstrap</strong><b>${t.checking}</b><small>${t.channel}</small>
+    ${logo()}<strong>VStarstrap.</strong><b>${t.checking}</b><small>${t.channel}</small>
     <div class="wave-line"><svg viewBox="0 0 102 10" fill="none"><path d="M2 5q5-6 10 0t10 0t10 0t10 0t10 0t10 0t10 0t10 0t10 0t10 0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg><i></i><b>68%</b></div>
     <div class="mini-foot"><span>${icon('chevronDown')}${t.log}</span><span>${t.cancel}</span></div></div>`;
 }

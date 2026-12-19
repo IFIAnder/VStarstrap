@@ -33,7 +33,7 @@ pub(super) fn fatal(message: &str) -> ! {
         MessageBoxW(
             std::ptr::null_mut(),
             HSTRING::from(message).as_ptr(),
-            HSTRING::from("VStarstrap 安装程序").as_ptr(),
+            HSTRING::from("VStarstrap. 安装程序").as_ptr(),
             MB_ICONERROR,
         );
     }

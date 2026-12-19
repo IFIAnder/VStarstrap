@@ -14,7 +14,7 @@ Icon "{{installer_icon}}"
 UninstallIcon "{{installer_icon}}"
 VIProductVersion "{{version_with_build}}"
 VIAddVersionKey "ProductName" "{{product_name}}"
-VIAddVersionKey "FileDescription" "VStarstrap 安装程序"
+VIAddVersionKey "FileDescription" "VStarstrap. 安装程序"
 VIAddVersionKey "FileVersion" "{{version}}"
 VIAddVersionKey "LegalCopyright" "{{copyright}}"
 {{#if uninstaller_sign_cmd}}
@@ -69,7 +69,7 @@ LangString webview2AbortError 0 "请先安装 Microsoft Edge WebView2 运行时�
   ExecWait '"$PLUGINSDIR\VStarstrapInstaller.exe" --vstarstrap-${MODE} "$INSTDIR" $1' $2
   ${If} ${Errors}
     SetErrorLevel 1
-    MessageBox MB_ICONSTOP "无法启动 VStarstrap 安装程序，请重新下载安装包。"
+    MessageBox MB_ICONSTOP "无法启动 VStarstrap. 安装程序，请重新下载安装包。"
   ${Else}
     SetErrorLevel $2
   ${EndIf}
