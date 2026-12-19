@@ -10,7 +10,7 @@ use std::{
 use tempfile::TempDir;
 use winreg::RegKey;
 
-const PROGRAM: &str = "flowstrap.exe";
+const PROGRAM: &str = "vstarstrap.exe";
 const FFMPEG: &str = "ffmpeg.exe";
 const UNINSTALLER: &str = "uninstall.exe";
 const LICENSE: &str = r"licenses\rb-linker-rs.txt";
@@ -34,7 +34,7 @@ pub(super) fn check_directory(dir: &Path) -> Result<(), String> {
                 || !crate::normal_path(Path::new(s))
         })
     {
-        return Err(r"请选择本地磁盘上的独立目录，例如 D:\Games\Flowstrap".into());
+        return Err(r"请选择本地磁盘上的独立目录，例如 D:\Games\VStarStrap".into());
     }
     guard_path(dir)
 }
@@ -91,7 +91,7 @@ impl Changes {
         let parent = path.parent().ok_or("无效的目标文件")?;
         self.ensure_dir(parent)?;
         let staging = tempfile::Builder::new()
-            .prefix(".flowstrap-")
+            .prefix(".vstarstrap-")
             .tempdir_in(parent)
             .map_err(io_error)?;
         let pending = staging.path().join(path.file_name().unwrap());
@@ -201,11 +201,11 @@ impl Setup {
                 } else if dir.try_exists().map_err(io_error)?
                     && fs::read_dir(&dir).map_err(io_error)?.next().is_some()
                 {
-                    return Err("首次安装请选择空文件夹，或在所选路径末尾添加 \\Flowstrap".into());
+                    return Err("首次安装请选择空文件夹，或在所选路径末尾添加 \\VStarStrap".into());
                 }
                 dir
             }
-            Request::Uninstall { .. } => self.original.clone().ok_or("未找到已安装的 Flowstrap")?,
+            Request::Uninstall { .. } => self.original.clone().ok_or("未找到已安装的 VStarStrap")?,
         };
         check_directory(&dir)?;
         let exe = dir.join(PROGRAM);
@@ -274,7 +274,7 @@ impl Setup {
                         size.div_ceil(1024) as u32,
                         options.register_protocol,
                     )
-                    .map_err(|e| format!("无法登记 Flowstrap：{e}"))?;
+                    .map_err(|e| format!("无法登记 VStarStrap：{e}"))?;
             }
             Request::Uninstall { uninstall_options } => {
                 report(15, 1)?;

@@ -25,17 +25,17 @@
   <!-- Center 14-deg tilted Roblox square split by 22px liquid S-wave with same-hue fold layers -->
   <g mask="url(#fs_dark_sq)">
     <g clip-path="url(#fs_dark_top)">
-      <rect x="100" y="100" width="312" height="312" fill="#5CD5EE"/>
-      <path fill="#8CE2FA" d="M 80 212 C 140 244, 200 244, 256 212 C 312 180, 372 180, 432 212 V 280 H 80 Z"/>
+      <rect x="100" y="100" width="312" height="312" fill="#b99af7"/>
+      <path fill="#d2bdfc" d="M 80 212 C 140 244, 200 244, 256 212 C 312 180, 372 180, 432 212 V 280 H 80 Z"/>
     </g>
     <g clip-path="url(#fs_dark_bot)">
       <rect x="100" y="100" width="312" height="312" fill="#1EB2D1"/>
-      <path fill="#32C1DF" d="M 80 302 C 140 334, 200 334, 256 302 C 312 270, 372 270, 432 302 V 432 H 80 Z"/>
+      <path fill="#9b7be0" d="M 80 302 C 140 334, 200 334, 256 302 C 312 270, 372 270, 432 302 V 432 H 80 Z"/>
     </g>
   </g>
 
   <!-- Restrained bottom-right circular install badge -->
-  <circle cx="386" cy="386" r="84" fill="#B5EBFF" stroke="#003D48" stroke-width="24"/>
+  <circle cx="386" cy="386" r="84" fill="#e7d9ff" stroke="#003D48" stroke-width="24"/>
   <g stroke="#003D48" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <line x1="386" y1="342" x2="386" y2="422"/>
     <polyline points="352 390 386 424 420 390"/>

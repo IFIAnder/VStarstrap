@@ -14,7 +14,7 @@ import { listen } from '@tauri-apps/api/event';
 
 const $ = id => document.getElementById(id);
 const desktop = Boolean(window.__TAURI_INTERNALS__);
-const { hydrate, svg } = window.FlowstrapIcons;
+const { hydrate, svg } = window.VStarStrapIcons;
 hydrate();
 let room, mixer, lastCaptureMessage, feedbackTimer, updateId = 0;
 let recordingStart, latestCapture, timer, iconRequest = 0, captureRevision = 0;
@@ -192,7 +192,7 @@ $('screenshot').addEventListener('click', async () => {
   $('screenshot').disabled = true;
   try {
     await invoke('overlay_action', { action: 'screenshot' });
-    feedback('截图已保存到「视频 / Flowstrap」');
+    feedback('截图已保存到「视频 / VStarStrap」');
   } catch (error) { fail(error); }
   finally { $('screenshot').disabled = false; }
 });
@@ -237,12 +237,12 @@ async function leave() {
 
 async function init() {
   if (desktop) {
-    await listen('flowstrap:overlay-open', enter);
-    await listen('flowstrap:overlay-close', leave);
-    await listen('flowstrap:overlay-update', () => refresh().catch(fail));
+    await listen('vstarstrap:overlay-open', enter);
+    await listen('vstarstrap:overlay-close', leave);
+    await listen('vstarstrap:overlay-update', () => refresh().catch(fail));
     // The encoder can finish starting between the initial snapshot and the
     // native slide-in. Keep the controls current even before the first paint.
-    await listen('flowstrap:capture', e => {
+    await listen('vstarstrap:capture', e => {
       captureRevision++;
       latestCapture = e.payload;
       renderCapture(latestCapture);

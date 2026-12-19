@@ -29,14 +29,14 @@ html, html body, body > m3e-theme, #island::backdrop {
 }
 #island[hidden] { display: none; }
 #island[data-bottom] { --travel: 40px; transform-origin: center bottom; }
-.fs-island-stage {
+.vs-island-stage {
   display: flex;
   height: 100%;
   align-items: center;
   padding: 8px 14px 8px 8px;
   gap: 12px;
 }
-.fs-island-icon-slot {
+.vs-island-icon-slot {
   display: grid;
   place-items: center;
   width: 44px;
@@ -46,8 +46,8 @@ html, html body, body > m3e-theme, #island::backdrop {
   background: var(--sys-primary);
   color: var(--sys-on-primary);
 }
-.fs-island-icon-slot:empty { background: center / contain no-repeat var(--flow-mark); }
-.fs-island-icon-slot svg {
+.vs-island-icon-slot:empty { background: center / contain no-repeat var(--vstar-mark); }
+.vs-island-icon-slot svg {
   width: 24px;
   height: 24px;
   stroke: currentColor;
@@ -56,17 +56,17 @@ html, html body, body > m3e-theme, #island::backdrop {
   stroke-linejoin: round;
   fill: none;
 }
-[data-alert] .fs-island-icon-slot { color: var(--sys-on-error); background: var(--sys-error); }
-.fs-island-body { min-width: 0; flex: 1 1 auto; }
-.fs-island-title, .fs-island-sub {
+[data-alert] .vs-island-icon-slot { color: var(--sys-on-error); background: var(--sys-error); }
+.vs-island-body { min-width: 0; flex: 1 1 auto; }
+.vs-island-title, .vs-island-sub {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   unicode-bidi: plaintext;
 }
-.fs-island-title { font: 680 15px/21px var(--font-sans); }
-.fs-island-sub { color: var(--sys-on-surface-variant); font: 500 12px/18px var(--font-sans); }
-.fs-island-right {
+.vs-island-title { font: 680 15px/21px var(--font-sans); }
+.vs-island-sub { color: var(--sys-on-surface-variant); font: 500 12px/18px var(--font-sans); }
+.vs-island-right {
   flex: none;
   padding: 6px 12px;
   border-radius: var(--shape-full);
@@ -75,9 +75,9 @@ html, html body, body > m3e-theme, #island::backdrop {
   font: 680 13px/18px var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
-[data-alert] .fs-island-right { background: var(--sys-error-container); color: var(--sys-on-error-container); }
-[data-type="ready"] .fs-island-right { background: transparent; display: flex; gap: 3px; padding: 0; }
-.fs-island-right kbd {
+[data-alert] .vs-island-right { background: var(--sys-error-container); color: var(--sys-on-error-container); }
+[data-type="ready"] .vs-island-right { background: transparent; display: flex; gap: 3px; padding: 0; }
+.vs-island-right kbd {
   background: var(--sys-primary-container);
   color: var(--sys-on-primary-container);
   padding: 7px 9px;
@@ -87,10 +87,10 @@ html, html body, body > m3e-theme, #island::backdrop {
 kbd:first-child { border-start-start-radius: 18px; border-end-start-radius: 18px; padding-left: 12px; }
 kbd:last-child { border-start-end-radius: 18px; border-end-end-radius: 18px; padding-right: 12px; }
 @media (width < 370px) {
-  .fs-island-stage { gap: 8px; padding-right: 10px; }
-  .fs-island-right { padding-inline: 8px; font-size: 12px; }
-  .fs-island-title { font-size: 14px; }
-  .fs-island-right kbd { font-size: 11px; padding-inline: 4px; }
+  .vs-island-stage { gap: 8px; padding-right: 10px; }
+  .vs-island-right { padding-inline: 8px; font-size: 12px; }
+  .vs-island-title { font-size: 14px; }
+  .vs-island-right kbd { font-size: 11px; padding-inline: 4px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* Only the mask and transforms change. The icon starts in the centre of
@@ -101,12 +101,12 @@ kbd:last-child { border-start-end-radius: 18px; border-end-end-radius: 18px; pad
     --fade: var(--md-sys-motion-spring-fast-effects, 150ms var(--m3e-spring-effects));
   }
   [data-phase="enter"] { animation: land var(--fast) both, open-pill var(--spatial) 95ms both, appear var(--fade) both; }
-  [data-phase="enter"] .fs-island-stage { animation: unfold var(--spatial) 95ms both; }
-  [data-phase="enter"] .fs-island-body { animation: appear var(--fade) 160ms both; }
-  [data-phase="enter"] .fs-island-right { animation: pop var(--fast) 185ms both, appear var(--fade) 185ms both; }
+  [data-phase="enter"] .vs-island-stage { animation: unfold var(--spatial) 95ms both; }
+  [data-phase="enter"] .vs-island-body { animation: appear var(--fade) 160ms both; }
+  [data-phase="enter"] .vs-island-right { animation: pop var(--fast) 185ms both, appear var(--fade) 185ms both; }
   [data-phase="exit"] { animation: close-pill var(--fast) both, depart 180ms 145ms ease-in both, disappear var(--fade) 165ms both; }
-  [data-phase="exit"] .fs-island-stage { animation: fold var(--fast) both; }
-  [data-phase="exit"] :is(.fs-island-body, .fs-island-right) { animation: disappear var(--fade) both; }
+  [data-phase="exit"] .vs-island-stage { animation: fold var(--fast) both; }
+  [data-phase="exit"] :is(.vs-island-body, .vs-island-right) { animation: disappear var(--fade) both; }
 }
 @keyframes land { from { transform: translateY(var(--travel)) scale(.76); } to { transform: none; } }
 @keyframes depart { to { transform: translateY(var(--travel)) scale(.82); } }

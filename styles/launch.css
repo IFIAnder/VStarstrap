@@ -72,12 +72,12 @@ html:not(.desktop) .launch-window .launch-block { max-width: calc(100vw - 32px);
 .launch-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin: 4px 14px 0; padding: 20px; border-radius: 26px; background: var(--sys-surface-container); }
 .launch-summary { gap: 16px; min-width: 0; }
 .launch-emblem {
-  --flow-outer: var(--brand-outer, #003640);
-  --flow-inner: var(--brand-inner, #004957);
-  --flow-upper: var(--brand-upper, #5cd5ee);
-  --flow-upper-wave: var(--brand-upper-wave, #25b8d9);
-  --flow-lower: var(--brand-lower, #b5ebff);
-  --flow-lower-wave: var(--brand-lower-wave, #82def8);
+  --vstar-outer: var(--brand-outer, #1e1235);
+  --vstar-inner: var(--brand-inner, #2a1b4a);
+  --vstar-upper: var(--brand-upper, #b99af7);
+  --vstar-upper-wave: var(--brand-upper-wave, #9b7be0);
+  --vstar-lower: var(--brand-lower, #e7d9ff);
+  --vstar-lower-wave: var(--brand-lower-wave, #d2bdfc);
   flex: none;
   width: 46px;
   height: 46px;

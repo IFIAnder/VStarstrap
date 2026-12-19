@@ -1,19 +1,19 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/brand/flowstrap-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="public/brand/flowstrap-light.svg" />
-    <img src="public/brand/flowstrap-dark.svg" alt="Flowstrap Logo" width="104" height="104" />
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/vstarstrap-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="public/brand/vstarstrap-light.svg" />
+    <img src="public/brand/vstarstrap-dark.svg" alt="VStarStrap Logo" width="104" height="104" />
   </picture>
 
-  <h1>Flowstrap</h1>
+  <h1>VStarStrap</h1>
 
   <p>Windows 下的 Material 3 Expressive 风格 Roblox 启动器 · Tauri 2</p>
 
   <p>
-    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-00687b?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
-    <img src="https://img.shields.io/badge/Tauri-2.x-5cd5ee?style=for-the-badge&logo=tauri&logoColor=003640" alt="Tauri 2" />
-    <img src="https://img.shields.io/badge/Rust-1.88%2B-004e5d?style=for-the-badge&logo=rust&logoColor=b5ebff" alt="Rust 1.88+" />
-    <img src="https://img.shields.io/badge/UI-Material%203%20Expressive-25b8d9?style=for-the-badge&logo=materialdesign&logoColor=003640" alt="M3E" />
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-5b3ba8?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
+    <img src="https://img.shields.io/badge/Tauri-2.x-b99af7?style=for-the-badge&logo=tauri&logoColor=1e1235" alt="Tauri 2" />
+    <img src="https://img.shields.io/badge/Rust-1.88%2B-2a1b4a?style=for-the-badge&logo=rust&logoColor=e7d9ff" alt="Rust 1.88+" />
+    <img src="https://img.shields.io/badge/UI-Material%203%20Expressive-9b7be0?style=for-the-badge&logo=materialdesign&logoColor=1e1235" alt="M3E" />
   </p>
 
   <p>
@@ -28,7 +28,7 @@
 > [!NOTE]
 > 这个启动器纯属个人审美的产物，当初做它只是想要一款 Material 3 Expressive 风格的 Roblox 启动器。随缘更新，不保证稳定，大部分功能可能长期都处于实验性状态。
 >
-> 有想要的新功能可以去 [Discussions](https://github.com/Flowstrap/Flowstrap/discussions) 聊聊（看到合适的会收进来），也欢迎直接提 [Issue](https://github.com/Flowstrap/Flowstrap/issues) 或 [PR](https://github.com/Flowstrap/Flowstrap/pulls)。
+> 有想要的新功能可以去 [Discussions](https://github.com/IFIAnder/VStarStrap/discussions) 聊聊（看到合适的会收进来），也欢迎直接提 [Issue](https://github.com/IFIAnder/VStarStrap/issues) 或 [PR](https://github.com/IFIAnder/VStarStrap/pulls)。
 
 ## 主要功能
 
@@ -37,6 +37,10 @@
 - **游戏内叠加层**：按 `Alt + F` 呼出，可查看当前房间信息、重连或换服、截图和调音量，带状态胶囊与灵动岛提示。
 - **回放与录屏**：支持 30 秒即时回放（`Alt + Shift + S` 保存）和手动录屏，安装包已自带 FFmpeg。
 - **其他集成**：内置 RB-Linker（B 站弹幕加好友）、活动追踪、Discord RPC、缓存清理和自动更新。
+- **场景档案**：内置 6 套场景（默认均衡、低配流畅、高帧竞技、高清画质、直播录制、纯净模式），也可把当前外观、引擎、FastFlags、集成与录制设置保存为自定义档案，一键应用或覆盖更新。
+- **命令面板**：按 `Ctrl + K` 搜索页面、操作与档案，键盘即可完成跳转、保存、启动和主题切换。
+- **FastFlags 诊断**：自动检查渲染器/光照阶段冲突、纹理覆盖配对与 MSAA 等非法值，并在编辑器中给出提示。
+- **浅紫主题**：默认使用 `#C9B6F2` 种子色与 `vibrant` 方案，深色与浅色模式都保持统一的薰衣草紫观感。
 
 ## 快捷键
 
@@ -45,6 +49,8 @@
 | `Alt + F` | 打开 / 关闭游戏内叠加层 |
 | `Alt + Shift + S` | 保存最近 30 秒即时回放 |
 | `Esc` | 关闭叠加层 |
+| `Ctrl + K` | 打开 / 关闭命令面板 |
+| `Ctrl + S` | 保存当前配置 |
 
 ## 本地构建
 
@@ -58,7 +64,13 @@ npm run tauri:build  # 打包 NSIS 安装包
 
 更多配置说明、数据目录与测试命令见 **[docs/GUIDE.md](docs/GUIDE.md)**。
 
+## 来源与致谢
+
+本项目基于 [Flowstrap](https://github.com/Flowstrap/Flowstrap) 修改而来（修改版，非官方），更名为 VStarStrap，并调整了默认配色、补充了场景档案、命令面板与 FastFlags 诊断等扩展功能。原始项目版权归 Flowstrap 贡献者所有。
+
 ## 许可
+
+VStarStrap 与 Flowstrap 一样遵循 **GNU General Public License v3.0 (GPLv3)**，完整条款见 [LICENSE](LICENSE)。你可以自由使用、修改与再分发本项目，但分发衍生作品时须同样以 GPLv3 开源并提供完整源代码。
 
 - `src-tauri/rb-linker-rs` 遵循 **PolyForm Noncommercial 1.0.0**（[LICENSE](src-tauri/rb-linker-rs/LICENSE)）— `Copyright (c) 2026 RB-Linker contributors`。
 - `public/fonts/` 内置字体（Inter / Noto Sans SC / JetBrains Mono）遵循各自目录中的 SIL OFL 授权。

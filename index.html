@@ -4,20 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="color-scheme" content="light dark" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Flowstrap</title>
-  <link rel="icon" href="/brand/flowstrap-dark.svg" />
+  <title>VStarStrap</title>
+  <link rel="icon" href="/brand/vstarstrap-dark.svg" />
   <link rel="stylesheet" href="./styles/tokens.css" />
   <link rel="stylesheet" href="./styles/m3e.css" />
 </head>
 <body>
-  <m3e-theme id="appTheme" color="#00AEC9" scheme="dark" variant="expressive" contrast="standard" motion="expressive" strong-focus>
+  <m3e-theme id="appTheme" color="#C9B6F2" scheme="dark" variant="vibrant" contrast="standard" motion="expressive" strong-focus>
     <div class="app-shell" data-tauri-drag-region>
       <aside class="nav-rail" id="navRail" aria-label="主导航">
         <div class="rail-top" data-tauri-drag-region>
           <button type="button" class="brand-shape" id="brandToggleBtn" aria-label="折叠或展开导航栏">
-            <span class="flow-mark" aria-hidden="true"></span>
+            <span class="vstar-mark" aria-hidden="true"></span>
           </button>
-          <span class="brand-title" data-tauri-drag-region>Flowstrap</span>
+          <span class="brand-title" data-tauri-drag-region>VStarStrap</span>
         </div>
 
         <nav class="rail-nav" id="desktopNav">
@@ -48,9 +48,18 @@
             <span class="ico" data-ico="palette"></span>
             <span class="nav-text">外观</span>
           </button>
+          <button class="rail-item" data-page="profiles" type="button">
+            <span class="ico" data-ico="layers"></span>
+            <span class="nav-text">档案</span>
+            <span class="rail-count" id="badgeProfiles">0</span>
+          </button>
           <button class="rail-item" data-page="deployment" type="button">
             <span class="ico" data-ico="cloud"></span>
             <span class="nav-text">渠道与缓存</span>
+          </button>
+          <button class="rail-item" data-page="about" type="button">
+            <span class="ico" data-ico="info"></span>
+            <span class="nav-text">关于</span>
           </button>
         </nav>
 
@@ -70,20 +79,25 @@
               <span class="channel-dot" slot="icon"></span>
               <span id="topChannelText">LIVE · 就绪</span>
             </m3e-chip>
+            <m3e-icon-button variant="tonal" id="commandPaletteBtn" aria-label="打开命令面板">
+              <span class="ico" data-ico="command"></span>
+            </m3e-icon-button>
+            <vstar-caption-tooltip for="commandPaletteBtn" position="below">命令面板 (Ctrl+K)</vstar-caption-tooltip>
+
             <m3e-icon-button variant="tonal" id="quickThemeBtn" aria-label="切换浅色或深色">
               <span class="ico" id="quickThemeIcon" data-ico="sun"></span>
             </m3e-icon-button>
-            <flow-caption-tooltip for="quickThemeBtn" position="below">切换明暗模式</flow-caption-tooltip>
+            <vstar-caption-tooltip for="quickThemeBtn" position="below">切换明暗模式</vstar-caption-tooltip>
 
             <m3e-icon-button class="launch-reopen" variant="tonal" id="showLaunchLogBtn" aria-label="打开启动日志" aria-expanded="false" aria-controls="launchBlock">
               <span class="ico" data-ico="list"></span>
             </m3e-icon-button>
-            <flow-caption-tooltip for="showLaunchLogBtn" position="below">打开启动日志</flow-caption-tooltip>
+            <vstar-caption-tooltip for="showLaunchLogBtn" position="below">打开启动日志</vstar-caption-tooltip>
 
             <m3e-icon-button variant="tonal" id="openJsonBtn" aria-label="编辑 FastFlags JSON">
               <span class="ico" data-ico="code"></span>
             </m3e-icon-button>
-            <flow-caption-tooltip for="openJsonBtn" position="below">编辑 FastFlags JSON</flow-caption-tooltip>
+            <vstar-caption-tooltip for="openJsonBtn" position="below">编辑 FastFlags JSON</vstar-caption-tooltip>
           </div>
           <m3e-button-group id="windowControls" variant="connected" aria-label="窗口控制" hidden>
             <m3e-icon-button variant="tonal" id="windowMinimizeBtn" aria-label="最小化">
@@ -109,7 +123,7 @@
                     <span class="status-pill" id="heroInstallBadge">客户端未检测</span>
                     <span class="status-pill subtle" id="heroChannelBadge">LIVE 正式分支</span>
                   </div>
-                  <h2 class="hero-display" id="heroTitle">Flowstrap</h2>
+                  <h2 class="hero-display" id="heroTitle">VStarStrap</h2>
                   <p class="hero-body" id="heroSubLine">LIVE 渠道 · 默认帧率 · 自动渲染</p>
                 </div>
 
@@ -265,7 +279,7 @@
                   <div class="m3e-list-item">
                     <div class="item-copy">
                       <div class="item-title" id="replayKeyLabel">保存回放快捷键</div>
-                      <div class="item-desc">按快捷键或在面板中保存回放。录屏、回放和截图都保存在「视频 / Flowstrap」。</div>
+                      <div class="item-desc">按快捷键或在面板中保存回放。录屏、回放和截图都保存在「视频 / VStarStrap」。</div>
                       <div class="item-desc" id="captureInfo" role="status"></div>
                       <m3e-button variant="text" id="stopCapture" hidden>本次游戏停止录制和回放</m3e-button>
                     </div>
@@ -370,7 +384,7 @@
                     </div>
                     <div class="m3e-list-item rb-actions">
                       <div class="item-copy">
-                        <div class="item-desc" id="rbHint" role="status">联动配置单独保存，退出 Flowstrap 后停止运行。</div>
+                        <div class="item-desc" id="rbHint" role="status">联动配置单独保存，退出 VStarStrap 后停止运行。</div>
                       </div>
                       <m3e-button variant="text" id="rbForget" hidden>清除登录信息</m3e-button>
                       <m3e-button variant="filled" id="rbSave">保存联动配置</m3e-button>
@@ -521,7 +535,7 @@
 
               <div class="group-wrap">
                 <h2 class="group-heading">图形与渲染</h2>
-                <div class="item-desc status-banner" id="engineAllowlistStatus" role="status">读取 Roblox Player FastFlags 允许列表仅用于提示；Flowstrap 会尝试写入格式有效的设置，客户端可能忽略名单外的项。</div>
+                <div class="item-desc status-banner" id="engineAllowlistStatus" role="status">读取 Roblox Player FastFlags 允许列表仅用于提示；VStarStrap 会尝试写入格式有效的设置，客户端可能忽略名单外的项。</div>
                 <div class="m3e-list">
                   <div class="m3e-list-item">
                     <div class="item-copy">
@@ -694,6 +708,7 @@
                 </div>
 
                 <p class="item-desc" id="flagSummary" role="status"></p>
+                <div class="status-banner" id="flagDiagnostics" role="status" hidden></div>
                 <div class="m3e-list" id="ffListBody"></div>
               </div>
             </section>
@@ -731,7 +746,7 @@
                   <div class="m3e-list-item">
                     <div class="item-copy">
                       <div class="item-title">替换范围</div>
-                      <div class="item-desc">下次用 Flowstrap 启动 Player 时应用或恢复，不影响 Studio。游戏自行加载的字体可能不变。</div>
+                      <div class="item-desc">下次用 VStarStrap 启动 Player 时应用或恢复，不影响 Studio。游戏自行加载的字体可能不变。</div>
                     </div>
                     <m3e-segmented-button class="connected-group" id="fontScope" aria-label="字体替换范围">
                       <m3e-button-segment value="all" checked>常用游戏字体</m3e-button-segment>
@@ -786,7 +801,8 @@
                         <div class="item-desc">由 Google HCT 色彩引擎实时生成整套 M3E 纯色调色板</div>
                       </div>
                       <div class="swatch-grid" id="seedSwatches">
-                        <button class="swatch-tile active" data-color="#00AEC9" style="background: #00AEC9;" title="青蓝" type="button"></button>
+                        <button class="swatch-tile active" data-color="#C9B6F2" style="background: #C9B6F2;" title="浅紫（默认）" type="button"></button>
+              <button class="swatch-tile" data-color="#00AEC9" style="background: #00AEC9;" title="青蓝" type="button"></button>
                         <button class="swatch-tile" data-color="#6750A4" style="background: #6750A4;" title="莫奈紫" type="button"></button>
                         <button class="swatch-tile" data-color="#2563EB" style="background: #2563EB;" title="海蓝" type="button"></button>
                         <button class="swatch-tile" data-color="#15803D" style="background: #15803D;" title="森绿" type="button"></button>
@@ -795,7 +811,7 @@
                         <button class="swatch-tile" data-color="#0F766E" style="background: #0F766E;" title="松石" type="button"></button>
                         <button class="swatch-tile" data-color="#7C3AED" style="background: #7C3AED;" title="电紫" type="button"></button>
                         <label class="swatch-picker-wrap" title="自定义取色">
-                          <input type="color" id="customSeedPicker" value="#00AEC9" aria-label="自定义种子色" />
+                          <input type="color" id="customSeedPicker" value="#C9B6F2" aria-label="自定义种子色" />
                           <span class="ico sm" data-ico="palette"></span>
                         </label>
                       </div>
@@ -885,7 +901,7 @@
             <section class="page-view" id="page-deployment">
               <div class="group-wrap">
                 <div class="group-heading">
-                  <span>Flowstrap 启动器更新</span>
+                  <span>VStarStrap 启动器更新</span>
                   <div class="heading-actions">
                     <m3e-button variant="tonal" id="checkAppUpdateBtn">
                       <span class="ico sm" slot="icon" data-ico="refresh"></span>
@@ -1039,6 +1055,188 @@
               </div>
             </section>
 
+            <!-- PAGE 8: PROFILES -->
+            <section class="page-view" id="page-profiles">
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>内置场景</span>
+                  <span class="heading-hint">一键切换引擎、集成与录制策略</span>
+                </div>
+                <div class="preset-grid" id="builtinProfileGrid">
+                  <button class="preset-tile" data-builtin-profile="balanced" type="button">
+                    <div class="preset-top">
+                      <span class="ico sm" data-ico="shield"></span>
+                      <span class="preset-tag">推荐</span>
+                    </div>
+                    <div class="preset-title">默认均衡</div>
+                    <div class="preset-desc">官方默认引擎、集成与录制设置</div>
+                  </button>
+                  <button class="preset-tile" data-builtin-profile="lowend" type="button">
+                    <div class="preset-top">
+                      <span class="ico sm" data-ico="zap"></span>
+                      <span class="preset-tag">省电提帧</span>
+                    </div>
+                    <div class="preset-title">低配流畅</div>
+                    <div class="preset-desc">120 FPS · 低纹理 · 关闭抗锯齿与草地</div>
+                  </button>
+                  <button class="preset-tile" data-builtin-profile="competitive" type="button">
+                    <div class="preset-top">
+                      <span class="ico sm" data-ico="gauge"></span>
+                      <span class="preset-tag">竞技向</span>
+                    </div>
+                    <div class="preset-title">高帧竞技</div>
+                    <div class="preset-desc">240 FPS · 关高分屏缩放 · 防误触全屏</div>
+                  </button>
+                  <button class="preset-tile" data-builtin-profile="quality" type="button">
+                    <div class="preset-top">
+                      <span class="ico sm" data-ico="sparkles"></span>
+                      <span class="preset-tag">观感向</span>
+                    </div>
+                    <div class="preset-title">高清画质</div>
+                    <div class="preset-desc">144 FPS · 高纹理 · 4x MSAA · Future</div>
+                  </button>
+                  <button class="preset-tile" data-builtin-profile="stream" type="button">
+                    <div class="preset-top">
+                      <span class="ico sm" data-ico="record"></span>
+                      <span class="preset-tag">录制向</span>
+                    </div>
+                    <div class="preset-title">直播录制</div>
+                    <div class="preset-desc">开启 Overlay HUD、即时回放与活动追踪</div>
+                  </button>
+                  <button class="preset-tile" data-builtin-profile="clean" type="button">
+                    <div class="preset-top">
+                      <span class="ico sm" data-ico="shield"></span>
+                      <span class="preset-tag">无打扰</span>
+                    </div>
+                    <div class="preset-title">纯净模式</div>
+                    <div class="preset-desc">关闭 Overlay 与全部集成，只保留官方默认体验</div>
+                  </button>
+                </div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>我的档案</span>
+                  <span class="heading-hint">保存外观、引擎、FastFlags、集成与录制设置</span>
+                </div>
+                <div class="solid-card profile-save-row">
+                  <input class="m3-input" id="profileNameInput" type="text" maxlength="40" placeholder="档案名称（如：直播 1080p）" aria-label="新档案名称" />
+                  <m3e-button variant="filled" id="saveProfileBtn">
+                    <span class="ico sm" slot="icon" data-ico="bookmark"></span>
+                    保存当前为档案
+                  </m3e-button>
+                </div>
+                <div class="m3e-list" id="profileList"></div>
+              </div>
+            </section>
+
+            <!-- PAGE 9: ABOUT -->
+            <section class="page-view" id="page-about">
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>关于 VStarStrap</span>
+                  <span class="heading-hint">开源许可与项目来源</span>
+                </div>
+                <div class="solid-card about-card">
+                  <div class="about-head">
+                    <span class="vstar-mark about-mark" aria-hidden="true"></span>
+                    <div class="about-title-block">
+                      <div class="about-name">VStarStrap</div>
+                      <div class="about-version" id="aboutVersion">版本 —</div>
+                      <div class="about-tagline">Windows 下的 Material 3 Expressive 风格 Roblox 启动器 · Tauri 2</div>
+                    </div>
+                  </div>
+                  <p class="about-text">VStarStrap 是基于 <strong>Flowstrap</strong> 修改而来的衍生项目：更名为 VStarStrap，默认改为浅紫色主题，并新增场景档案、命令面板与 FastFlags 诊断等功能。</p>
+                </div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>来源与许可</span>
+                  <span class="heading-hint">GNU General Public License v3.0</span>
+                </div>
+                <div class="m3e-list">
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">原项目：Flowstrap</div>
+                      <div class="item-desc">VStarStrap 由 Flowstrap 修改而来，原始仓库位于 GitHub。</div>
+                      <div class="item-desc about-url">https://github.com/Flowstrap/Flowstrap</div>
+                    </div>
+                    <m3e-button variant="tonal" id="aboutOriginalRepoBtn">
+                      <span class="ico sm" slot="icon" data-ico="link"></span>
+                      打开仓库
+                    </m3e-button>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">许可证：GPLv3</div>
+                      <div class="item-desc">VStarStrap 与 Flowstrap 一样采用 GNU General Public License v3.0。分发衍生作品时须同样以 GPLv3 开源并提供完整源代码。</div>
+                      <div class="item-desc about-url">https://www.gnu.org/licenses/gpl-3.0.html</div>
+                    </div>
+                    <m3e-button variant="tonal" id="aboutLicenseBtn">
+                      <span class="ico sm" slot="icon" data-ico="shield"></span>
+                      查看条款
+                    </m3e-button>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">VStarStrap 仓库</div>
+                      <div class="item-desc">本项目源代码、问题反馈与版本发布。</div>
+                      <div class="item-desc about-url">https://github.com/IFIAnder/VStarStrap</div>
+                    </div>
+                    <m3e-button variant="tonal" id="aboutRepoBtn">
+                      <span class="ico sm" slot="icon" data-ico="code"></span>
+                      打开仓库
+                    </m3e-button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>相对 Flowstrap 的改动</span>
+                  <span class="heading-hint">改名 · 配色 · 新功能</span>
+                </div>
+                <div class="m3e-list">
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">更名 VStarStrap</div>
+                      <div class="item-desc">应用名、安装器、官网、包名与发布地址统一为 VStarStrap。</div>
+                    </div>
+                    <span class="ico sm" data-ico="sparkles"></span>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">浅紫主题</div>
+                      <div class="item-desc">默认种子色 #C9B6F2 与 vibrant 方案，深色与浅色模式统一为薰衣草浅紫。</div>
+                    </div>
+                    <span class="ico sm" data-ico="palette"></span>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">场景档案</div>
+                      <div class="item-desc">内置 6 套场景方案，并支持把当前外观、引擎、FastFlags 与录制设置保存为自定义档案。</div>
+                    </div>
+                    <span class="ico sm" data-ico="layers"></span>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">命令面板</div>
+                      <div class="item-desc">按 Ctrl + K 搜索并执行页面跳转、保存、启动与主题切换等操作。</div>
+                    </div>
+                    <span class="ico sm" data-ico="command"></span>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">FastFlags 诊断</div>
+                      <div class="item-desc">自动检查渲染器/光照冲突、纹理覆盖配对与非法取值，并给出提示。</div>
+                    </div>
+                    <span class="ico sm" data-ico="flag"></span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
           </div>
         </main>
 
@@ -1085,34 +1283,42 @@
         <span class="ico" data-ico="palette"></span>
         <span>外观</span>
       </button>
+      <button class="mobile-btn" data-page="profiles" type="button">
+        <span class="ico" data-ico="layers"></span>
+        <span>档案</span>
+      </button>
       <button class="mobile-btn" data-page="deployment" type="button">
         <span class="ico" data-ico="cloud"></span>
         <span>缓存</span>
       </button>
+      <button class="mobile-btn" data-page="about" type="button">
+        <span class="ico" data-ico="info"></span>
+        <span>关于</span>
+      </button>
     </nav>
 
-    <template id="flowLoaderTemplate">
+    <template id="vstarLoaderTemplate">
       <svg viewBox="0 0 512 512" fill="none" aria-hidden="true">
         <defs>
-          <path id="fs-band" d="M-140 -8V-106A34 34 0 0 1 -106 -140H106A34 34 0 0 1 140 -106V-38Q140 -26 128 -26C92 -26 86 12 56 12Q45 12 45 0V-35A10 10 0 0 0 35 -45H-35A10 10 0 0 0 -45 -35Q-45 -34 -56 -34C-86 -34 -92 4 -128 4Q-140 4 -140 -8Z"/>
-          <clipPath id="fs-up"><use href="#fs-band"/></clipPath>
-          <clipPath id="fs-lo"><use href="#fs-band" transform="rotate(180)"/></clipPath>
+          <path id="vs-band" d="M-140 -8V-106A34 34 0 0 1 -106 -140H106A34 34 0 0 1 140 -106V-38Q140 -26 128 -26C92 -26 86 12 56 12Q45 12 45 0V-35A10 10 0 0 0 35 -45H-35A10 10 0 0 0 -45 -35Q-45 -34 -56 -34C-86 -34 -92 4 -128 4Q-140 4 -140 -8Z"/>
+          <clipPath id="vs-up"><use href="#vs-band"/></clipPath>
+          <clipPath id="vs-lo"><use href="#vs-band" transform="rotate(180)"/></clipPath>
         </defs>
         <g transform="translate(256 256)">
-          <g data-fs="drops"></g>
-          <path data-fs="outer" fill="var(--flow-outer)"/>
-          <path data-fs="inner" fill="var(--flow-inner)"/>
-          <g data-fs="emblem">
-            <g data-fs="up">
-              <g clip-path="url(#fs-up)">
-                <rect x="-150" y="-150" width="300" height="300" fill="var(--flow-upper)"/>
-                <path data-fs="upWave" fill="var(--flow-upper-wave)"/>
+          <g data-vstar="drops"></g>
+          <path data-vstar="outer" fill="var(--vstar-outer)"/>
+          <path data-vstar="inner" fill="var(--vstar-inner)"/>
+          <g data-vstar="emblem">
+            <g data-vstar="up">
+              <g clip-path="url(#vs-up)">
+                <rect x="-150" y="-150" width="300" height="300" fill="var(--vstar-upper)"/>
+                <path data-vstar="upWave" fill="var(--vstar-upper-wave)"/>
               </g>
             </g>
-            <g data-fs="lo">
-              <g clip-path="url(#fs-lo)">
-                <rect x="-150" y="-150" width="300" height="300" fill="var(--flow-lower)"/>
-                <path data-fs="loWave" transform="rotate(180)" fill="var(--flow-lower-wave)"/>
+            <g data-vstar="lo">
+              <g clip-path="url(#vs-lo)">
+                <rect x="-150" y="-150" width="300" height="300" fill="var(--vstar-lower)"/>
+                <path data-vstar="loWave" transform="rotate(180)" fill="var(--vstar-lower-wave)"/>
               </g>
             </g>
           </g>
@@ -1131,9 +1337,9 @@
         </header>
         <div class="launch-body">
           <div class="launch-summary">
-            <span class="launch-emblem flow-mark" aria-hidden="true"></span>
+            <span class="launch-emblem vstar-mark" aria-hidden="true"></span>
             <div class="launch-copy">
-              <span class="launch-name">Flowstrap</span>
+              <span class="launch-name">VStarStrap</span>
               <h2 class="launch-title" id="launchStepLabel" role="status">正在校验客户端组件</h2>
               <div class="launch-sub" id="launchSubStatus">更新渠道 · LIVE</div>
             </div>
@@ -1151,6 +1357,20 @@
         <div class="launch-log" id="launchLogBox" tabindex="0" role="region" aria-label="启动日志" hidden></div>
       </div>
     </section>
+
+    <dialog class="modal-dialog command-palette" id="commandPalette" closedby="any" aria-labelledby="commandPaletteTitle">
+      <h1 class="sr-only" id="commandPaletteTitle">命令面板</h1>
+      <m3e-search-bar class="command-search" id="commandSearchBar" clearable clear-label="清空搜索">
+        <span class="ico sm" slot="leading" data-ico="search"></span>
+        <input slot="input" id="commandInput" type="text" placeholder="搜索页面、操作或档案…" aria-label="搜索命令" autocomplete="off" spellcheck="false" />
+      </m3e-search-bar>
+      <div class="command-list" id="commandList" role="listbox" aria-label="命令列表"></div>
+      <div class="command-foot">
+        <span>↑↓ 选择</span>
+        <span>Enter 执行</span>
+        <span>Esc 关闭</span>
+      </div>
+    </dialog>
 
     <dialog class="modal-dialog" id="jsonModal" closedby="any" aria-labelledby="jsonModalTitle">
       <form method="dialog" class="modal-heading">

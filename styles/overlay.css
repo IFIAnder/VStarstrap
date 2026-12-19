@@ -58,7 +58,7 @@ html.native-sheet, .native-sheet body, .native-sheet body > m3e-theme { backgrou
   gap: 12px;
 }
 #drawer header { padding: 12px calc(var(--gutter) - 6px) 8px var(--gutter); gap: 9px; }
-.game-mark { inline-size: 29px; aspect-ratio: 1; background: center / contain no-repeat var(--flow-mark); }
+.game-mark { inline-size: 29px; aspect-ratio: 1; background: center / contain no-repeat var(--vstar-mark); }
 #menuTitle { font: 710 19px/1.2 var(--font-sans); letter-spacing: -.65px; margin-inline-end: auto; outline: none; }
 .game-menu {
   display: flex;

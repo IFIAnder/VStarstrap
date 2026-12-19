@@ -11,15 +11,15 @@ let browser;
 const errors = [];
 const fixtures = {
   unpublished: {status:'unpublished'},
-  missing: {status:'missing',tag:'v1.2.3',page:'https://github.com/Flowstrap/Flowstrap/releases/tag/v1.2.3'},
-  ready: {status:'ready',tag:'v1.2.3',page:'https://github.com/Flowstrap/Flowstrap/releases/tag/v1.2.3',
+  missing: {status:'missing',tag:'v1.2.3',page:'https://github.com/IFIAnder/VStarStrap/releases/tag/v1.2.3'},
+  ready: {status:'ready',tag:'v1.2.3',page:'https://github.com/IFIAnder/VStarStrap/releases/tag/v1.2.3',
     published:'2026-12-12T10:00:00Z',bytes:20012900,sha256:'b4'.repeat(32),
-    url:'https://github.com/Flowstrap/Flowstrap/releases/download/v1.2.3/Flowstrap_1.2.3_x64-setup.exe'},
+    url:'https://github.com/IFIAnder/VStarStrap/releases/download/v1.2.3/VStarStrap_1.2.3_x64-setup.exe'},
   error: {status:'error'},
 };
-const alpha = {status:'ready', tag:'v0.1.1-alpha',page:'https://github.com/Flowstrap/Flowstrap/releases/tag/v0.1.1-alpha',
+const alpha = {status:'ready', tag:'v0.1.1-alpha',page:'https://github.com/IFIAnder/VStarStrap/releases/tag/v0.1.1-alpha',
   published:'2026-12-18T23:04:04Z',bytes:66623339,sha256:'ae'.repeat(32),
-  url:'https://github.com/Flowstrap/Flowstrap/releases/download/v0.1.1-alpha/Flowstrap_0.1.1-alpha_x64-setup.exe'};
+  url:'https://github.com/IFIAnder/VStarStrap/releases/download/v0.1.1-alpha/VStarStrap_0.1.1-alpha_x64-setup.exe'};
 async function create(width, height, colorScheme='light', reducedMotion='reduce', state='unpublished', preview) {
   const page=await browser.newPage({viewport:{width,height},colorScheme,reducedMotion});
   page.setDefaultTimeout(5500);

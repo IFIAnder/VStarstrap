@@ -18,7 +18,7 @@ function fillBlock(block, data, preview = false) {
   // optional link for an official release with an independent GitHub digest.
   const proxy = block.querySelector('.proxy-asset');
   const canMirror = ready && /^[a-f0-9]{64}$/i.test(sha256) && /^v?\d[\w.+-]{0,79}$/i.test(tag) &&
-    data.url === `https://github.com/Flowstrap/Flowstrap/releases/download/${tag}/Flowstrap_${tag.replace(/^v/i,'')}_x64-setup.exe`;
+    data.url === `https://github.com/IFIAnder/VStarStrap/releases/download/${tag}/VStarStrap_${tag.replace(/^v/i,'')}_x64-setup.exe`;
   proxy.hidden = block.querySelector('.proxy-note').hidden = !canMirror;
   if (canMirror) proxy.href = `https://gh-proxy.org/${data.url}`;
   else proxy.removeAttribute('href');

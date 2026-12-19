@@ -16,7 +16,7 @@ struct Fixture {
 
 impl Drop for Fixture {
     fn drop(&mut self) {
-        assert!(self.key.starts_with(r"Software\FlowstrapTest-"));
+        assert!(self.key.starts_with(r"Software\VStarStrapTest-"));
         let _ = HKCU.delete_subkey_all(&self.key);
     }
 }
@@ -26,7 +26,7 @@ impl Fixture {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path();
         let key = format!(
-            r"Software\FlowstrapTest-{}-{}",
+            r"Software\VStarStrapTest-{}-{}",
             std::process::id(),
             base.file_name().unwrap().to_string_lossy()
         );
@@ -36,13 +36,13 @@ impl Fixture {
             local: base.join("local"),
             config: base.join("roaming"),
             data: base.join("data"),
-            desktop: base.join("desktop/Flowstrap.lnk"),
-            menu: base.join("start/Flowstrap.lnk"),
+            desktop: base.join("desktop/VStarStrap.lnk"),
+            menu: base.join("start/VStarStrap.lnk"),
         };
-        let source = base.join("FlowstrapInstaller.exe");
+        let source = base.join("VStarStrapInstaller.exe");
         fs::create_dir_all(base.join("licenses")).unwrap();
         for name in [
-            "FlowstrapInstaller.exe",
+            "VStarStrapInstaller.exe",
             "ffmpeg.exe",
             "WebView2Loader.dll",
             "uninstall.exe",
@@ -52,7 +52,7 @@ impl Fixture {
             fs::write(base.join(name), name).unwrap();
         }
         let mut options = paths.options(None, &root).unwrap();
-        options.install_path = base.join("游戏 目录").join("Flowstrap");
+        options.install_path = base.join("游戏 目录").join("VStarStrap");
         let setup = Setup {
             source,
             paths,
@@ -132,8 +132,8 @@ fn install_repair_and_uninstall_restore_original_handler_and_preserve_user_files
         Some(registry::command(&dir))
     );
     assert_eq!(
-        fs::read(dir.join("flowstrap.exe")).unwrap(),
-        b"FlowstrapInstaller.exe"
+        fs::read(dir.join("vstarstrap.exe")).unwrap(),
+        b"VStarStrapInstaller.exe"
     );
     assert!(dir.join("ffmpeg.exe").is_file());
     assert!(dir.join("licenses/rb-linker-rs.txt").is_file());
@@ -153,7 +153,7 @@ fn install_repair_and_uninstall_restore_original_handler_and_preserve_user_files
         Some(ORIGINAL)
     );
     assert!(!f.setup.paths.menu.exists());
-    assert!(!dir.join("flowstrap.exe").exists());
+    assert!(!dir.join("vstarstrap.exe").exists());
     assert!(!dir.join("ffmpeg.exe").exists());
     assert!(!dir.join("uninstall.exe").exists());
     assert_eq!(fs::read(config).unwrap(), b"my config");
@@ -186,7 +186,7 @@ fn wizard_payloads_round_trip_with_the_desktop_bridge() {
 #[test]
 fn abandoned_registration_restores_existing_keys_and_leaves_no_protocol_stub() {
     let f = Fixture::new();
-    let product = r"Software\flowstrap\Flowstrap";
+    let product = r"Software\vstarstrap\VStarStrap";
     let key = f.root.create_subkey(product).unwrap().0;
     key.set_value("", &"existing").unwrap();
     {
@@ -213,7 +213,7 @@ fn cancellation_rolls_back_files_shortcuts_and_registry() {
     let uninstall_cancel = 45 + (45 / if cfg!(target_env = "gnu") { 6 } else { 5 }) as u8;
     assert_eq!(f.run(f.remove(true), Some(uninstall_cancel)).unwrap_err(), "操作已取消");
     assert_eq!(f.setup.original.as_ref(), Some(&dir));
-    assert!(f.setup.paths.desktop.exists() && dir.join("flowstrap.exe").exists());
+    assert!(f.setup.paths.desktop.exists() && dir.join("vstarstrap.exe").exists());
     assert_eq!(
         registry::protocol(&f.root).unwrap(),
         Some(registry::command(&dir))
@@ -286,7 +286,7 @@ fn unsafe_paths_and_incomplete_payloads_do_not_modify_existing_files() {
     fs::remove_file(f.setup.source.with_file_name("uninstall.exe")).unwrap();
     assert!(f.run(f.install(), None).is_err());
     assert_eq!(
-        fs::read(dir.join("flowstrap.exe")).unwrap(),
-        b"FlowstrapInstaller.exe"
+        fs::read(dir.join("vstarstrap.exe")).unwrap(),
+        b"VStarStrapInstaller.exe"
     );
 }

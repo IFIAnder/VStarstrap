@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 const byId = id => document.getElementById(id);
-const previewFamily = 'FlowstrapGamePreview';
+const previewFamily = 'VStarStrapGamePreview';
 const families = {
   'Builder Sans': "'Inter', 'Noto Sans SC', sans-serif",
   Inter: "'Inter', 'Noto Sans SC', sans-serif",

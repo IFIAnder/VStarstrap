@@ -23,35 +23,35 @@
   --shape-xxl: 48px;
   --shape-full: 9999px;
 
-  /* Pre-hydration fallback palette */
-  --sys-surface: #0e1416;
-  --sys-surface-container-lowest: #090f11;
-  --sys-surface-container-low: #151c1e;
-  --sys-surface-container: #1a2123;
-  --sys-surface-container-high: #242b2e;
-  --sys-surface-container-highest: #2e3639;
-  --sys-on-surface: #e0e3e5;
-  --sys-on-surface-variant: #bec8cb;
-  --sys-outline: #889296;
-  --sys-outline-variant: #3f484b;
-  --sys-primary: #5cd5ee;
-  --sys-on-primary: #003640;
-  --sys-primary-container: #004e5d;
-  --sys-on-primary-container: #b5ebff;
-  --sys-secondary: #b2cbd2;
-  --sys-on-secondary: #1d343a;
-  --sys-secondary-container: #334a50;
-  --sys-on-secondary-container: #cee7ee;
-  --sys-tertiary: #c1c3eb;
-  --sys-on-tertiary: #2a2e4d;
-  --sys-tertiary-container: #414465;
-  --sys-on-tertiary-container: #e0e0ff;
-  --sys-error: #ffb4ab;
-  --sys-on-error: #690005;
-  --sys-error-container: #93000a;
-  --sys-on-error-container: #ffdad6;
-  --sys-inverse-surface: #e0e3e5;
-  --sys-inverse-on-surface: #2b3133;
+  /* Pre-hydration fallback palette — VStarStrap lavender (seed #C9B6F2, vibrant) */
+  --sys-surface: #170529;
+  --sys-surface-container-lowest: #0e0419;
+  --sys-surface-container-low: #1d0831;
+  --sys-surface-container: #250e3b;
+  --sys-surface-container-high: #2c1344;
+  --sys-surface-container-highest: #33184d;
+  --sys-on-surface: #f2deff;
+  --sys-on-surface-variant: #baa2cf;
+  --sys-outline: #836d97;
+  --sys-outline-variant: #543f67;
+  --sys-primary: #bb9eff;
+  --sys-on-primary: #3a008b;
+  --sys-primary-container: #402b5f;
+  --sys-on-primary-container: #f2deff;
+  --sys-secondary: #c791fc;
+  --sys-on-secondary: #400072;
+  --sys-secondary-container: #43285e;
+  --sys-on-secondary-container: #f2deff;
+  --sys-tertiary: #ff93b1;
+  --sys-on-tertiary: #670731;
+  --sys-tertiary-container: #51294b;
+  --sys-on-tertiary-container: #f2deff;
+  --sys-error: #ff6e84;
+  --sys-on-error: #490013;
+  --sys-error-container: #4a1d33;
+  --sys-on-error-container: #f2deff;
+  --sys-inverse-surface: #fff7fe;
+  --sys-inverse-on-surface: #614c75;
 }
 
 /* Bind all layout surfaces directly to <m3e-theme>'s official Material Color Utilities HCT tokens */

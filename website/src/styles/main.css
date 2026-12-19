@@ -14,29 +14,29 @@
   --effects: cubic-bezier(.31,.94,.34,1);
   --gutter: clamp(1.25rem,5.15vw,5.5rem);
   --content: 84rem;
-  --body: #f6fbfd;
+  --body: #fdf3ff;
   --surface: #fff;
-  --ink: #101e22;
-  --dim: #43565c;
-  --muted: #54676e;
-  --primary: #00687b;
+  --ink: #39264c;
+  --dim: #68537c;
+  --muted: #7d6891;
+  --primary: #6c34d7;
   --on-primary: #fff;
-  --primary-low: #d9f5fc;
-  --secondary: #e6f0f4;
-  --secondary-hover: #d7e9ef;
-  --line: #d4e3e8;
-  --lavender: #e8e5fd;
-  --lavender-ink: #555080;
-  --marker: #21c4db;
+  --primary-low: #ecd4ff;
+  --secondary: #f4e2ff;
+  --secondary-hover: #e9d5fb;
+  --line: #e0cdee;
+  --lavender: #efe6ff;
+  --lavender-ink: #5b4a7a;
+  --marker: #c9b6f2;
   --light: inline-flex;
   --dark: none;
-  --tide-1: #c7f5f8;
-  --tide-2: #90e8f0;
-  --tide-3: #64d6e8;
-  --tide-4: #32bfd8;
-  --tide-5: #1da7c5;
-  --spark: #00a9c3;
-  --asterisk: #9984ec;
+  --tide-1: #f1e9ff;
+  --tide-2: #e3d4ff;
+  --tide-3: #d0b8ff;
+  --tide-4: #b99af7;
+  --tide-5: #9b7be0;
+  --spark: #8a5cee;
+  --asterisk: #ff93b1;
   --md-ref-typeface-plain: var(--font);
   --md-ref-typeface-brand: var(--font);
   --m3e-ripple-color: currentColor;
@@ -51,42 +51,42 @@
 :root[data-scheme="light"] { color-scheme: light }
 :root[data-scheme="dark"] { color-scheme: dark }
 :root[data-scheme="dark"] {
-  --body: #0e1416;
-  --surface: #1b2427;
-  --ink: #e6f2f6;
-  --dim: #becdd2;
-  --muted: #a6bbc2;
-  --primary: #5cd5ee;
-  --on-primary: #003640;
-  --primary-low: #113840;
-  --secondary: #202f34;
-  --secondary-hover: #32474d;
-  --line: #36464a;
-  --lavender: #322f4f;
-  --lavender-ink: #c4bef9;
-  --marker: #24bfd9;
+  --body: #170529;
+  --surface: #250e3b;
+  --ink: #f2deff;
+  --dim: #baa2cf;
+  --muted: #a58bbd;
+  --primary: #bb9eff;
+  --on-primary: #3a008b;
+  --primary-low: #402b5f;
+  --secondary: #2c1344;
+  --secondary-hover: #3a1c56;
+  --line: #4a3560;
+  --lavender: #3a2a5a;
+  --lavender-ink: #d9c6ff;
+  --marker: #c791fc;
   --light: none;
   --dark: inline-flex;
-  --tide-1: #165660;
-  --tide-2: #167382;
-  --tide-3: #218fa6;
-  --tide-4: #27b2ca;
-  --tide-5: #63d5e7;
-  --spark: #7fe3ee;
-  --asterisk: #c6b5ff;
+  --tide-1: #3a1f5c;
+  --tide-2: #4a2875;
+  --tide-3: #5d3590;
+  --tide-4: #7c4fc0;
+  --tide-5: #b99af7;
+  --spark: #e7d9ff;
+  --asterisk: #ff93b1;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-scheme]) {
-    --body:#0e1416; --surface:#1b2427; --ink:#e6f2f6; --dim:#becdd2; --muted:#a6bbc2;
-    --primary:#5cd5ee; --on-primary:#003640; --primary-low:#113840; --secondary:#202f34;
-    --secondary-hover:#32474d; --line:#36464a; --lavender:#322f4f; --lavender-ink:#c4bef9;
-    --marker:#24bfd9; --light:none; --dark:inline-flex; --tide-1:#165660; --tide-2:#167382;
-    --tide-3:#218fa6; --tide-4:#27b2ca; --tide-5:#63d5e7; --spark:#7fe3ee; --asterisk:#c6b5ff;
+    --body:#170529; --surface:#250e3b; --ink:#f2deff; --dim:#baa2cf; --muted:#a58bbd;
+    --primary:#bb9eff; --on-primary:#3a008b; --primary-low:#402b5f; --secondary:#2c1344;
+    --secondary-hover:#3a1c56; --line:#4a3560; --lavender:#3a2a5a; --lavender-ink:#d9c6ff;
+    --marker:#c791fc; --light:none; --dark:inline-flex; --tide-1:#3a1f5c; --tide-2:#4a2875;
+    --tide-3:#5d3590; --tide-4:#7c4fc0; --tide-5:#b99af7; --spark:#e7d9ff; --asterisk:#ff93b1;
   }
 }
 /* Keep the standard cyan branding for the initial visit. Other themes use
    the same Expressive roles the desktop app produced for each seed. */
-:root[data-seed]:not([data-seed="#00AEC9"]) {
+:root[data-seed]:not([data-seed="#C9B6F2"]) {
   --primary:var(--app-primary);
   --on-primary:var(--app-on-primary);
   --body:color-mix(in srgb,var(--app-surface) 74%,var(--paper));
@@ -110,7 +110,7 @@
 }
 :root[data-mode=light] { --paper:white; --card:white; --neutral-ink:#111 }
 :root[data-mode=dark] { --paper:#171717; --card:#242424; --neutral-ink:white }
-:root[data-mode=dark]:not([data-seed="#00AEC9"]) {
+:root[data-mode=dark]:not([data-seed="#C9B6F2"]) {
   --marker:color-mix(in srgb,var(--seed) 33%,var(--primary));
   --spark:var(--primary);
 }

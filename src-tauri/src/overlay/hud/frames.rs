@@ -134,11 +134,11 @@ mod tests {
     #[ignore = "requires the HWND and PID of a running Roblox Player"]
     fn live_player_counter() {
         let player = Player {
-            pid: std::env::var("FLOWSTRAP_TEST_PID")
+            pid: std::env::var("VSTARSTRAP_TEST_PID")
                 .unwrap()
                 .parse()
                 .unwrap(),
-            hwnd: std::env::var("FLOWSTRAP_TEST_HWND")
+            hwnd: std::env::var("VSTARSTRAP_TEST_HWND")
                 .unwrap()
                 .parse()
                 .unwrap(),

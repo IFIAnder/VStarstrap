@@ -63,7 +63,7 @@ pub(super) fn configure(app:&AppHandle,config:&Value){
     let state=app.state::<RuntimeState>();
     if !enabled(config,"activityTracking") {
         *lock(&state.tracking)=Preferences::default();
-        let _=app.emit("flowstrap:activity",ActivityEvent{active:false,changed:false,title:String::new(),region:String::new()});
+        let _=app.emit("vstarstrap:activity",ActivityEvent{active:false,changed:false,title:String::new(),region:String::new()});
         return;
     }
     {
@@ -274,7 +274,7 @@ fn activity_client() -> Option<Client> {
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(5))
-        .user_agent("Flowstrap/0.1")
+        .user_agent("VStarStrap/0.1")
         .build()
         .ok()
 }
@@ -318,7 +318,7 @@ enum Change {
 fn publish(app: &AppHandle, game: Option<&RecentGame>, change: Change) {
     let new = matches!(change, Change::Joined | Change::Resolving);
     let _ = app.emit(
-        "flowstrap:activity",
+        "vstarstrap:activity",
         ActivityEvent {
             active: game.is_some(),
             changed: matches!(change, Change::Joined | Change::Named),
@@ -328,7 +328,7 @@ fn publish(app: &AppHandle, game: Option<&RecentGame>, change: Change) {
     );
     let Some(game) = game else {
         overlay::room(app,None);
-        let _ = app.emit("flowstrap:discord-join", Value::Null);
+        let _ = app.emit("vstarstrap:discord-join", Value::Null);
         return;
     };
     if let Err(e) = record(app, game, new) {
@@ -350,7 +350,7 @@ fn record(app:&AppHandle,game:&RecentGame,new:bool)->Result<(),String>{
     games.truncate(24);
     config["recentGames"]=json!(games);
     write_config(app,&config)?;
-    let _=app.emit("flowstrap:recent-games-updated",json!({"games":games}));
+    let _=app.emit("vstarstrap:recent-games-updated",json!({"games":games}));
     Ok(())
 }
 
@@ -497,7 +497,7 @@ impl Session {
             self.join_status = status;
             // Ephemeral UI event only; never put a server invite in settings or recent games.
             let payload = status.map(|status| json!({"status":status, "url":self.public_link}));
-            let _ = app.emit("flowstrap:discord-join", payload);
+            let _ = app.emit("vstarstrap:discord-join", payload);
         }
     }
 }

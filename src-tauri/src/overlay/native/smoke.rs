@@ -23,10 +23,10 @@ fn until(label: &str, check: impl Fn() -> bool) {
 #[ignore = "uses WGC on a non-activating test window, process loopback and GPU encoding"]
 fn auto_replay_without_menu() {
     let mut context = tauri::generate_context!();
-    context.config_mut().identifier = "com.flowstrap.replaytest".into();
+    context.config_mut().identifier = "com.vstarstrap.replaytest".into();
     let main = &mut context.config_mut().app.windows[0];
     main.url = tauri::WebviewUrl::External("about:blank".parse().unwrap());
-    main.title = "Flowstrap replay test".into();
+    main.title = "VStarStrap replay test".into();
     main.focus = false;
     main.transparent = false;
     main.center = false;
@@ -133,12 +133,12 @@ fn auto_replay_without_menu() {
 #[ignore = "interactive Windows, production frontend, no active Roblox instance"]
 fn real_webview_lifetime() {
     let mut context = tauri::generate_context!();
-    assert_eq!(context.config().identifier, "com.flowstrap.launcher");
+    assert_eq!(context.config().identifier, "com.vstarstrap.launcher");
     // Never override TAURI_CONFIG or build a second launcher in target/release.
-    context.config_mut().identifier = "com.flowstrap.drawertest".into();
+    context.config_mut().identifier = "com.vstarstrap.drawertest".into();
     let main = &mut context.config_mut().app.windows[0];
     main.url = tauri::WebviewUrl::External("about:blank".parse().unwrap());
-    main.title = "Flowstrap drawer test".into();
+    main.title = "VStarStrap drawer test".into();
     main.transparent = false;
     main.width = 960.;
     main.height = 720.;
@@ -156,7 +156,7 @@ fn real_webview_lifetime() {
         .setup(|app| {
             // Refuse to touch an existing file or the launcher's profile.
             let dir = app.path().app_config_dir()?;
-            assert!(dir.ends_with("com.flowstrap.drawertest"));
+            assert!(dir.ends_with("com.vstarstrap.drawertest"));
             let path = dir.join("overlay-layout.json");
             crate::guard_path(&path).unwrap();
             assert!(!path.try_exists()?);
@@ -430,7 +430,7 @@ fn check_island(app: &AppHandle, game: usize) {
     });
     let hwnd = visible().unwrap();
     let hud_window =
-        || unsafe { FindWindowW(windows_sys::core::w!("FlowstrapStatus"), std::ptr::null()) };
+        || unsafe { FindWindowW(windows_sys::core::w!("VStarStrapStatus"), std::ptr::null()) };
     until("clock HUD", || unsafe {
         let hud = hud_window();
         !hud.is_null() && IsWindowVisible(hud) != 0

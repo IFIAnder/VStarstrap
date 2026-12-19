@@ -51,7 +51,7 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
     const theme = $('appTheme');
     await theme.updateComplete;
     const roles = ['surface', 'surface-container-high', 'on-surface', 'primary', 'error', 'on-error'];
-    const hud = Object.fromEntries(roles.map(role => [role, window.FlowstrapMonet.readComputedHex(theme, '--sys-' + role)]));
+    const hud = Object.fromEntries(roles.map(role => [role, window.VStarStrapMonet.readComputedHex(theme, '--sys-' + role)]));
     const args = { prefs, theme: { ...model.theme, contrast: model.contrast, hud } };
     const next = JSON.stringify(args);
     if (next === lastSent) return;
@@ -105,14 +105,14 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
     });
   }
   async function events() {
-    await listen('flowstrap:hotkey-status', e => { $('hotkeyStatus').textContent = e.payload; });
-    await listen('flowstrap:rejoin', ({payload}) => rejoin(payload.job, payload.rematch));
-    await listen('flowstrap:overlay-replay', e => change('autoReplay', e.payload));
-    await listen('flowstrap:overlay-rpc', e => rpc(e.payload));
+    await listen('vstarstrap:hotkey-status', e => { $('hotkeyStatus').textContent = e.payload; });
+    await listen('vstarstrap:rejoin', ({payload}) => rejoin(payload.job, payload.rematch));
+    await listen('vstarstrap:overlay-replay', e => change('autoReplay', e.payload));
+    await listen('vstarstrap:overlay-rpc', e => rpc(e.payload));
     $('stopCapture').addEventListener('click', () => {
       void invoke('overlay_action', { action: 'stop' }).catch(e => error(String(e)));
     });
-    await listen('flowstrap:capture', e => {
+    await listen('vstarstrap:capture', e => {
       const { recording, replay, monitor, message, encoder, pending, saving } = e.payload;
       $('stopCapture').hidden = !(recording || replay);
       const text = pending ? '正在准备采集…' : recording || replay ?

@@ -1,6 +1,6 @@
-window.FlowstrapMonet = (function () {
+window.VStarStrapMonet = (function () {
   function hexToHsl(hex) {
-    let h = String(hex || '#00AEC9').replace('#', '').trim();
+    let h = String(hex || '#C9B6F2').replace('#', '').trim();
     if (h.length === 3) h = h.split('').map(c => c + c).join('');
     const r = parseInt(h.slice(0, 2), 16) / 255;
     const g = parseInt(h.slice(2, 4), 16) / 255;

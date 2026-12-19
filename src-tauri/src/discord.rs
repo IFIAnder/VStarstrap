@@ -260,7 +260,7 @@ mod tests {
         };
         // Private test pipe, not the user's Discord client. The peer sends READY
         // and checks the actual bytes from the production handshake/update/clear.
-        let name = format!(r"\\.\pipe\flowstrap-test-{}", std::process::id());
+        let name = format!(r"\\.\pipe\vstarstrap-test-{}", std::process::id());
         let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
         let handle = unsafe {
             CreateNamedPipeW(

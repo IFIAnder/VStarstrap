@@ -339,8 +339,8 @@ fn launch(app:AppHandle,mut request:LaunchRequest)->Result<(),String>{
             .unwrap_or_else(|_|Err("启动任务意外中断，请重试".into()));
         *lock(&app.state::<RuntimeState>().launch)=Phase::Idle;
         match result {
-            Ok(result)=>{let _=app.emit("flowstrap:launch-result",result);}
-            Err(error)=>{let _=app.emit("flowstrap:launch-result",json!({"started":false,"mode":mode,"error":error}));}
+            Ok(result)=>{let _=app.emit("vstarstrap:launch-result",result);}
+            Err(error)=>{let _=app.emit("vstarstrap:launch-result",json!({"started":false,"mode":mode,"error":error}));}
         }
     });
     Ok(())
@@ -374,10 +374,10 @@ fn check_update(app: AppHandle, channel: String) -> Result<(), String> {
         *lock(&state.launch) = Phase::Idle;
         match result {
             Ok(update) => {
-                let _ = app.emit("flowstrap:update-result", update);
+                let _ = app.emit("vstarstrap:update-result", update);
             }
             Err(error) => {
-                let _ = app.emit("flowstrap:update-error", json!({ "channel": channel, "message": error }));
+                let _ = app.emit("vstarstrap:update-error", json!({ "channel": channel, "message": error }));
             }
         }
     }).map_err(|e| {
@@ -492,6 +492,25 @@ fn open_mods_folder(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Open a whitelisted external link in the system default browser.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    const ALLOWED: [&str; 3] = [
+        "https://github.com/Flowstrap/Flowstrap",
+        "https://www.gnu.org/licenses/gpl-3.0.html",
+        "https://github.com/IFIAnder/VStarStrap",
+    ];
+    if !ALLOWED.contains(&url.as_str()) {
+        return Err("不支持的链接".into());
+    }
+    let system_root = std::env::var_os("SystemRoot").ok_or("找不到系统目录")?;
+    Command::new(PathBuf::from(system_root).join("System32").join("rundll32.exe"))
+        .args(["url.dll,FileProtocolHandler", url.as_str()])
+        .spawn()
+        .map_err(|e| format!("无法打开链接: {e}"))?;
+    Ok(())
+}
+
 #[tauri::command]
 fn validate_fast_flags(app: AppHandle, mode: String, flags: Value) -> Result<FlagValidation, String> {
     if !matches!(mode.as_str(), "player" | "studio") {
@@ -519,7 +538,7 @@ async fn check_app_update(app: AppHandle) -> Result<Value, String> {
             let mut last = None;
             let verified = info.download(&data_dir(&app)?, |percent| {
                 if last.replace(percent) != Some(percent) {
-                    let _ = app.emit_to("main", "flowstrap:app-update-progress",
+                    let _ = app.emit_to("main", "vstarstrap:app-update-progress",
                         json!({"percent": percent, "version": info.latest_version}));
                 }
                 Ok(())
@@ -542,8 +561,8 @@ fn apply_pending_update(app: &AppHandle, restart: bool) -> Result<(), String> {
     if *phase != Phase::Idle { return Err("请等待当前任务完成".into()); }
     #[cfg(windows)] {
         if !installer::managed_launcher()? { return Err("安装目录已变更，请重新检查更新".into()); }
-        if activity::running("flowstrap.exe")?.iter().any(|id| *id != std::process::id()) {
-            return Err("请先关闭其他 Flowstrap 窗口".into());
+        if activity::running("vstarstrap.exe")?.iter().any(|id| *id != std::process::id()) {
+            return Err("请先关闭其他 VStarStrap 窗口".into());
         }
         if restart && (overlay::capture_busy(app) || !activity::running(Target::Player.exe())?.is_empty()
             || !activity::running(Target::Studio.exe())?.is_empty()) {
@@ -576,8 +595,8 @@ pub fn run() {
     }
     #[cfg(windows)]
     match std::env::args_os().nth(1).as_deref().and_then(|s| s.to_str()) {
-        Some("--flowstrap-setup") => return installer::run(context, false),
-        Some("--flowstrap-uninstall") => return installer::run(context, true),
+        Some("--vstarstrap-setup") => return installer::run(context, false),
+        Some("--vstarstrap-uninstall") => return installer::run(context, true),
         _ => {}
     }
     let handlers: Box<tauri::ipc::InvokeHandler<tauri::Wry>> = Box::new(
@@ -618,6 +637,7 @@ pub fn run() {
             scan_mods,
             import_mod,
             open_mods_folder,
+            open_url,
             validate_fast_flags
         ]
     );
@@ -646,14 +666,14 @@ pub fn run() {
             handlers(invoke)
         })
         .build(context)
-        .expect("error while building Flowstrap")
+        .expect("error while building VStarStrap")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 #[cfg(windows)]
                 overlay::stop_trace();
                 // Only a real exit, never an intercepted close, preview or minimize.
                 if let Err(error) = apply_pending_update(app, false) {
-                    eprintln!("Flowstrap 退出时未能更新：{error}");
+                    eprintln!("VStarStrap 退出时未能更新：{error}");
                 }
             }
         });
@@ -670,7 +690,7 @@ fn watch_clients(app: AppHandle) {
                 snapshot[key] = json!(!ids.is_empty());
             }
         }
-        let _ = app.emit("flowstrap:client-state", snapshot);
+        let _ = app.emit("vstarstrap:client-state", snapshot);
         thread::sleep(Duration::from_secs(1));
     }
 }
@@ -824,23 +844,23 @@ fn local_exe(path:&Path)->bool {
 
 pub(crate) fn progress(app:&AppHandle,pct:u8,title:&str,sub:&str)->Result<(),String>{
     let cancellable = matches!(*lock(&app.state::<RuntimeState>().launch), Phase::Preparing | Phase::Updating);
-    app.emit("flowstrap:launch-progress", LaunchProgress {
+    app.emit("vstarstrap:launch-progress", LaunchProgress {
         visible: true, cancellable, pct, title: title.into(), sub: sub.into(),
         log_line: format!("{pct}% · {title} · {sub}"),
     }).map_err(|e| e.to_string())
 }
 
 fn toast(app:&AppHandle,text:&str){
-    let _=app.emit("flowstrap:toast",ToastEvent{text:text.into(),icon:"alert".into()});
+    let _=app.emit("vstarstrap:toast",ToastEvent{text:text.into(),icon:"alert".into()});
 }
 
 pub(crate) fn default_config() -> Value {
     json!({
         "schemaVersion": 3,
         "theme": {
-            "color": "#00AEC9",
+            "color": "#C9B6F2",
             "scheme": "dark",
-            "variant": "expressive",
+            "variant": "vibrant",
             "expressiveMotion": true,
             "splashStyle": "m3e"
         },
@@ -877,7 +897,7 @@ fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_config_dir()
-        .map_err(|e| format!("无法定位 Flowstrap 配置目录: {e}"))?;
+        .map_err(|e| format!("无法定位 VStarStrap 配置目录: {e}"))?;
     guard_path(&dir.join("config.json"))?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("config.json"))
@@ -887,7 +907,7 @@ fn mods_root(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_local_data_dir()
-        .map_err(|e| format!("无法定位 Flowstrap 数据目录: {e}"))?
+        .map_err(|e| format!("无法定位 VStarStrap 数据目录: {e}"))?
         .join("mods");
     guard_path(&dir)?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -1016,7 +1036,7 @@ fn cache_candidates(app:&AppHandle)->Vec<(String,PathBuf)>{
     if let Some(root)=roblox_root(){
         for (name,dir) in [("Roblox 日志","logs"),("Roblox 下载缓存","Downloads")] {candidates.push((name.into(),root.join(dir)));}
     }
-    if let Ok(dir)=data_dir(app){candidates.push(("Flowstrap 安装包缓存".into(),dir.join("packages")));}
+    if let Ok(dir)=data_dir(app){candidates.push(("VStarStrap 安装包缓存".into(),dir.join("packages")));}
     candidates
 }
 
@@ -1211,7 +1231,7 @@ fn refresh_player_allowlist_background(app: AppHandle) {
             return;
         };
         if write_json_atomic(&path, &value).is_ok() {
-            let _ = app.emit("flowstrap:allowlist-updated", value);
+            let _ = app.emit("vstarstrap:allowlist-updated", value);
         }
     });
 }
@@ -1219,7 +1239,7 @@ fn refresh_player_allowlist_background(app: AppHandle) {
 fn fetch_player_allowlist() -> Result<Vec<String>, String> {
     let topic: Value = Client::builder()
         .timeout(Duration::from_secs(10))
-        .user_agent("Flowstrap/0.1 (FastFlag allowlist reader)")
+        .user_agent("VStarStrap/0.1 (FastFlag allowlist reader)")
         .build()
         .map_err(|e| e.to_string())?
         .get("https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569.json")

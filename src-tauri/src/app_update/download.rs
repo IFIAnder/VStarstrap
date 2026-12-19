@@ -293,7 +293,7 @@ pub(super) async fn fetch(
 ) -> Result<NamedTempFile, String> {
     let urls = routes(asset, prefer_proxy())?;
     let client = Client::builder()
-        .user_agent(format!("Flowstrap/{version}"))
+        .user_agent(format!("VStarStrap/{version}"))
         .https_only(true)
         .referer(false)
         .redirect(github_redirects())

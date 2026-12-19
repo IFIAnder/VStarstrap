@@ -58,7 +58,7 @@ fn directory(app: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .video_dir()
         .map_err(|e| e.to_string())?
-        .join("Flowstrap");
+        .join("VStarStrap");
     crate::guard_path(&dir)?;
     Ok(dir)
 }
@@ -369,8 +369,8 @@ struct Runner {
 impl Status {
     fn report(&self, app: &AppHandle) {
         *lock(&app.state::<Overlay>().capture.status) = self.clone();
-        let _ = app.emit_to("overlay", "flowstrap:capture", self);
-        let _ = app.emit_to("main", "flowstrap:capture", self);
+        let _ = app.emit_to("overlay", "vstarstrap:capture", self);
+        let _ = app.emit_to("main", "vstarstrap:capture", self);
         native::notify(app, native::UPDATE);
     }
 }
@@ -568,7 +568,7 @@ impl Runner {
                                                 Notice::ReplaySaved { seconds },
                                             );
                                             let _ = app.emit_to(
-                                                "main", "flowstrap:toast",
+                                                "main", "vstarstrap:toast",
                                                 serde_json::json!({"text":saved(path),"icon":"checkCircle"}),
                                             );
                                         }
@@ -600,7 +600,7 @@ impl Runner {
 }
 fn saved(path: &Path) -> String {
     format!(
-        "已保存到 视频 / Flowstrap / {}",
+        "已保存到 视频 / VStarStrap / {}",
         path.file_name().unwrap_or_default().to_string_lossy()
     )
 }
@@ -669,7 +669,7 @@ mod tests {
             let hwnd = CreateWindowExW(
                 WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                 w!("STATIC"),
-                w!("Flowstrap WGC test"),
+                w!("VStarStrap WGC test"),
                 WS_POPUP | WS_VISIBLE | 6,
                 20,
                 20,
@@ -731,10 +731,10 @@ mod tests {
         let mut stream = ring::Stream::default();
         let mut bytes = Vec::new();
         let dir = tempfile::tempdir().unwrap();
-        let dir = std::env::var_os("FLOWSTRAP_TEST_VIDEO")
+        let dir = std::env::var_os("VSTARSTRAP_TEST_VIDEO")
             .map(PathBuf::from)
             .unwrap_or(dir.path().into());
-        let duration = std::env::var("FLOWSTRAP_TEST_SECONDS")
+        let duration = std::env::var("VSTARSTRAP_TEST_SECONDS")
             .ok()
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(5);

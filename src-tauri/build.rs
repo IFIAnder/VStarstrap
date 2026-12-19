@@ -16,7 +16,7 @@ fn guard_profile() {
     if id != &base["identifier"]
         && (out.starts_with(&standard) || std::env::var_os("CARGO_TARGET_DIR").is_none())
     {
-        panic!("A different Flowstrap identifier requires a separate CARGO_TARGET_DIR outside src-tauri/target");
+        panic!("A different VStarStrap identifier requires a separate CARGO_TARGET_DIR outside src-tauri/target");
     }
 }
 
@@ -32,6 +32,6 @@ fn main() {
     if std::env::var("TARGET").unwrap().ends_with("-windows-gnu") {
         let root = std::env::var("CARGO_MANIFEST_DIR").unwrap();
         println!("cargo:rerun-if-changed=mingw-resources.ld");
-        println!("cargo:rustc-link-arg-bin=flowstrap=-T{root}/mingw-resources.ld");
+        println!("cargo:rustc-link-arg-bin=vstarstrap=-T{root}/mingw-resources.ld");
     }
 }

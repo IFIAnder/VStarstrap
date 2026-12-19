@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const NEEDS_REPAIR: &str = ".flowstrap-repair";
+const NEEDS_REPAIR: &str = ".vstarstrap-repair";
 
 fn small_file(path: &Path, limit: u64) -> Option<Vec<u8>> {
     if !path.is_file() {
@@ -424,7 +424,7 @@ mod tests {
         use tauri::Manager;
         let mut context = tauri::generate_context!();
         let temp = tempfile::Builder::new()
-            .prefix("com.flowstrap.updatetest.")
+            .prefix("com.vstarstrap.updatetest.")
             .tempdir_in(std::env::var_os("LOCALAPPDATA").unwrap())
             .unwrap();
         let name = temp
@@ -494,11 +494,11 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    #[ignore = "requires FLOWSTRAP_TEST_CLIENT pointing at an existing official Player directory"]
+    #[ignore = "requires VSTARSTRAP_TEST_CLIENT pointing at an existing official Player directory"]
     fn real_windows_publisher_on_signed_and_corrupted_copies() {
         let verify_publisher = |exe: &Path| super::super::verify_publisher(exe, &|| Ok(()));
         use std::io::Write;
-        let source = std::path::PathBuf::from(std::env::var_os("FLOWSTRAP_TEST_CLIENT").unwrap());
+        let source = std::path::PathBuf::from(std::env::var_os("VSTARSTRAP_TEST_CLIENT").unwrap());
         verify_staged(&source, PLAYER, verify_publisher).unwrap();
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();

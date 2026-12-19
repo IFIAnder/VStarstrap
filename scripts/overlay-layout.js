@@ -46,7 +46,7 @@ export function createLayoutEditor({ desktop, feedback, resetFeedback }) {
     document.querySelector('#drawer header .game-mark').hidden = edit;
     editor.hidden = $('layoutActions').hidden = $('layoutBack').hidden = !edit;
     $('openLayout').setAttribute('aria-expanded', String(edit));
-    $('menuTitle').textContent = edit ? '叠加层位置' : 'Flowstrap';
+    $('menuTitle').textContent = edit ? '叠加层位置' : 'VStarStrap';
     $('layoutError').hidden = true;
     if (edit) {
       draft = structuredClone(saved);

@@ -1,4 +1,4 @@
-; NSIS is only the self-extracting bootstrap. The packaged Flowstrap binary runs
+; NSIS is only the self-extracting bootstrap. The packaged VStarStrap binary runs
 ; a separate, least-privilege Tauri builder for the wizard, not the launcher.
 Target {{installer_target}}
 Unicode {{unicode}}
@@ -14,7 +14,7 @@ Icon "{{installer_icon}}"
 UninstallIcon "{{installer_icon}}"
 VIProductVersion "{{version_with_build}}"
 VIAddVersionKey "ProductName" "{{product_name}}"
-VIAddVersionKey "FileDescription" "Flowstrap 安装程序"
+VIAddVersionKey "FileDescription" "VStarStrap 安装程序"
 VIAddVersionKey "FileVersion" "{{version}}"
 VIAddVersionKey "LegalCopyright" "{{copyright}}"
 {{#if uninstaller_sign_cmd}}
@@ -66,10 +66,10 @@ LangString webview2AbortError 0 "请先安装 Microsoft Edge WebView2 运行时�
     StrCpy $1 "$1 --self-update"
   ${EndIf}
   ClearErrors
-  ExecWait '"$PLUGINSDIR\FlowstrapInstaller.exe" --flowstrap-${MODE} "$INSTDIR" $1' $2
+  ExecWait '"$PLUGINSDIR\VStarStrapInstaller.exe" --vstarstrap-${MODE} "$INSTDIR" $1' $2
   ${If} ${Errors}
     SetErrorLevel 1
-    MessageBox MB_ICONSTOP "无法启动 Flowstrap 安装程序，请重新下载安装包。"
+    MessageBox MB_ICONSTOP "无法启动 VStarStrap 安装程序，请重新下载安装包。"
   ${Else}
     SetErrorLevel $2
   ${EndIf}
@@ -78,7 +78,7 @@ LangString webview2AbortError 0 "请先安装 Microsoft Edge WebView2 运行时�
 Section Install
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
-  File "/oname=FlowstrapInstaller.exe" "{{main_binary_path}}"
+  File "/oname=VStarStrapInstaller.exe" "{{main_binary_path}}"
   {{#each resources_dirs}}
   CreateDirectory "$PLUGINSDIR\\{{this}}"
   {{/each}}
@@ -94,8 +94,8 @@ Section Uninstall
   ; UI host as well so Windows does not keep the files being removed mapped.
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
-  CopyFiles /SILENT "$INSTDIR\flowstrap.exe" "$PLUGINSDIR"
-  Rename "$PLUGINSDIR\flowstrap.exe" "$PLUGINSDIR\FlowstrapInstaller.exe"
+  CopyFiles /SILENT "$INSTDIR\vstarstrap.exe" "$PLUGINSDIR"
+  Rename "$PLUGINSDIR\vstarstrap.exe" "$PLUGINSDIR\VStarStrapInstaller.exe"
   IfFileExists "$INSTDIR\WebView2Loader.dll" 0 +2
     CopyFiles /SILENT "$INSTDIR\WebView2Loader.dll" "$PLUGINSDIR"
   !insertmacro RunWizard uninstall

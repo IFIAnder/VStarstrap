@@ -31,11 +31,11 @@ impl Palette {
                 .unwrap_or(fallback)
         };
         Self {
-            surface: color("surface-container-high", 0x242b2e),
-            text: color("on-surface", 0xe0e3e5),
-            accent: color("primary", 0x5cd5ee),
-            error: color("error", 0xffb4ab),
-            on_error: color("on-error", 0x690005),
+            surface: color("surface-container-high", 0x2c1344),
+            text: color("on-surface", 0xf2deff),
+            accent: color("primary", 0xbb9eff),
+            error: color("error", 0xff6e84),
+            on_error: color("on-error", 0x490013),
         }
     }
 }
@@ -565,7 +565,7 @@ mod tests {
                     .iter()
                     .all(|&v| u32::from(v) <= pixel >> 24));
             }
-            if let Some(dir) = std::env::var_os("FLOWSTRAP_TEST_VIDEO") {
+            if let Some(dir) = std::env::var_os("VSTARSTRAP_TEST_VIDEO") {
                 std::fs::write(
                     std::path::Path::new(&dir).join(format!("hud-{name}-{cx}x{cy}.bgra")),
                     pixels

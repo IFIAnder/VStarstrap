@@ -44,7 +44,7 @@ pub fn executable() -> Result<PathBuf, String> {
     ]
     .into_iter()
     .find(|p| p.is_file() && crate::guard_path(p).is_ok())
-    .ok_or("未找到内置 FFmpeg（ffmpeg.exe），请重新运行安装包修复，或在 Flowstrap 目录放入带 gfxcapture 的 ffmpeg.exe".into())
+    .ok_or("未找到内置 FFmpeg（ffmpeg.exe），请重新运行安装包修复，或在 VStarStrap 目录放入带 gfxcapture 的 ffmpeg.exe".into())
 }
 fn command(exe: &Path) -> Command {
     let mut c = Command::new(exe);
@@ -165,7 +165,7 @@ pub(super) fn screenshot(
         return Err("未获取有效的游戏画面".into());
     }
     let path = dir.join(format!(
-        "Flowstrap-shot-{}.png",
+        "VStarStrap-shot-{}.png",
         chrono::Local::now().format("%Y%m%d-%H%M%S-%3f")
     ));
     tmp.persist_noclobber(&path).map_err(|e| e.to_string())?;
@@ -374,7 +374,7 @@ impl Mp4 {
             .map_err(crate::io_error)?
             .into_temp_path();
         let path = dir.join(format!(
-            "Flowstrap-{kind}-{}.mp4",
+            "VStarStrap-{kind}-{}.mp4",
             chrono::Local::now().format("%Y%m%d-%H%M%S-%3f")
         ));
         let job = Job::new()?;

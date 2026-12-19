@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
   <defs>
     <!-- Deeper, sweeping liquid S-wave split (mathematically uniform 22px flow channel, 180deg symmetric) -->
-    <path id="flow-band" d="
+    <path id="vstar-band" d="
       M -140 -8
       L -140 -106
       A 34 34 0 0 1 -106 -140
@@ -22,14 +22,14 @@
     "/>
 
     <clipPath id="upper-clip">
-      <use href="#flow-band"/>
+      <use href="#vstar-band"/>
     </clipPath>
     <clipPath id="lower-clip">
-      <use href="#flow-band" transform="rotate(180)"/>
+      <use href="#vstar-band" transform="rotate(180)"/>
     </clipPath>
 
-    <!-- Subtle tonal liquid current crest echoing the S-wave flow (pure monochrome Monet Cyan) -->
-    <path id="flow-crest" d="
+    <!-- Subtle tonal liquid current crest echoing the S-wave flow (Monet Light Cyan) -->
+    <path id="vstar-crest" d="
       M -148 -68
       C -104 -68 -86 -108 -34 -108
       C 26 -108 62 -76 148 -78
@@ -39,30 +39,30 @@
     "/>
   </defs>
 
-  <!-- Outer M3E 8-Lobed Scalloped Cookie Silhouette (transparent outside — no mobile squircle box) -->
-  <g transform="translate(256 256) rotate(14)" fill="#003640">
+  <!-- Outer M3E 8-Lobed Scalloped Cookie Silhouette (Monet Light primary-container) -->
+  <g transform="translate(256 256) rotate(14)" fill="#e3d4ff">
     <rect x="-198" y="-198" width="396" height="396" rx="108"/>
     <rect x="-198" y="-198" width="396" height="396" rx="108" transform="rotate(45)"/>
   </g>
 
-  <!-- Inner M3E Concentric Tonal Cookie Layer (Monet primary-container depth) -->
-  <g transform="translate(256 256) rotate(14)" fill="#004957">
+  <!-- Inner M3E Concentric Tonal Cookie Layer (Monet Light luminous core) -->
+  <g transform="translate(256 256) rotate(14)" fill="#f1e9ff">
     <rect x="-166" y="-166" width="332" height="332" rx="90"/>
     <rect x="-166" y="-166" width="332" height="332" rx="90" transform="rotate(45)"/>
   </g>
 
-  <!-- Dead-centered 14deg Tilted Roblox Emblem with Sweeping "Flow" Current -->
+  <!-- Dead-centered 14deg Tilted Roblox Emblem with Sweeping "Flow" Current (Light Mode Polarity) -->
   <g transform="translate(256 256) rotate(14) scale(0.96)">
-    <!-- Upper Flow Band (Monet Primary Cyan + subtle upper current crest) -->
+    <!-- Upper Flow Band (Rich Monet Light Primary Cyan + lighter current crest) -->
     <g clip-path="url(#upper-clip)">
-      <rect x="-150" y="-150" width="300" height="300" fill="#5CD5EE"/>
-      <use href="#flow-crest" fill="#32C1DF"/>
+      <rect x="-150" y="-150" width="300" height="300" fill="#5b3ba8"/>
+      <use href="#vstar-crest" fill="#6e4cc0"/>
     </g>
 
-    <!-- Lower Flow Band (180deg interlocked Monet Ice Cyan + mirrored undertow current) -->
+    <!-- Lower Flow Band (180deg interlocked Vibrant Cyan + luminous current crest) -->
     <g clip-path="url(#lower-clip)">
-      <rect x="-150" y="-150" width="300" height="300" fill="#B5EBFF"/>
-      <use href="#flow-crest" transform="rotate(180)" fill="#8CE2FA"/>
+      <rect x="-150" y="-150" width="300" height="300" fill="#7c55d6"/>
+      <use href="#vstar-crest" transform="rotate(180)" fill="#9c7be8"/>
     </g>
   </g>
 </svg>

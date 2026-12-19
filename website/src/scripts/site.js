@@ -9,8 +9,8 @@ const preview = $('#preview-theme');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const root = document.documentElement;
-const schemeKey = 'flowstrap:scheme';
-const seedKey = 'flowstrap:seed';
+const schemeKey = 'vstarstrap:scheme';
+const seedKey = 'vstarstrap:seed';
 
 function remember(key, value) {
   try {

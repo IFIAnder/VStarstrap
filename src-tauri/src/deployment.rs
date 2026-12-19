@@ -136,7 +136,7 @@ pub fn list_history(
         .https_only(true)
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(20))
-        .user_agent("Flowstrap/0.1")
+        .user_agent("VStarStrap/0.1")
         .build()
         .map_err(|e| e.to_string())?;
     let mut last_err = String::new();
@@ -160,7 +160,7 @@ pub fn list_history(
 
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder().https_only(true).connect_timeout(Duration::from_secs(8))
-        .read_timeout(Duration::from_secs(25)).timeout(Duration::from_secs(300)).user_agent("Flowstrap/0.1")
+        .read_timeout(Duration::from_secs(25)).timeout(Duration::from_secs(300)).user_agent("VStarStrap/0.1")
         .build().map_err(|e|e.to_string())
 }
 
@@ -485,9 +485,9 @@ fn verify_publisher(exe: &Path, check: &impl Fn() -> Result<(), String>) -> Resu
     // not evidence of damaged files and reinstalling cannot fix it.
     let script = r#"
         $ErrorActionPreference = 'Stop'
-        $files = @($env:FLOWSTRAP_VERIFY)
-        if ([IO.Path]::GetFileName($env:FLOWSTRAP_VERIFY) -eq 'RobloxPlayerBeta.exe') {
-            $files += [IO.Path]::ChangeExtension($env:FLOWSTRAP_VERIFY, 'dll')
+        $files = @($env:VSTARSTRAP_VERIFY)
+        if ([IO.Path]::GetFileName($env:VSTARSTRAP_VERIFY) -eq 'RobloxPlayerBeta.exe') {
+            $files += [IO.Path]::ChangeExtension($env:VSTARSTRAP_VERIFY, 'dll')
         }
         foreach ($file in $files) {
             if (!(Test-Path -LiteralPath $file -PathType Leaf)) { exit 10 }
@@ -502,7 +502,7 @@ fn verify_publisher(exe: &Path, check: &impl Fn() -> Result<(), String>) -> Resu
     let mut child = Command::new(&ps).creation_flags(0x08000000)
         .env("PSModulePath", ps.with_file_name("Modules"))
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .env("FLOWSTRAP_VERIFY", exe).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .env("VSTARSTRAP_VERIFY", exe).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .spawn().map_err(|e| format!("无法检查 Roblox 数字签名：{e}"))?;
     let started = std::time::Instant::now();
     let status = loop {

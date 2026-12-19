@@ -1,13 +1,13 @@
 [package]
-name = "flowstrap"
+name = "vstarstrap"
 version = "0.1.5-alpha"
-description = "Flowstrap Roblox bootstrapper"
-authors = ["Flowstrap contributors"]
+description = "VStarStrap Roblox bootstrapper"
+authors = ["VStarStrap contributors"]
 edition = "2021"
 rust-version = "1.88"
 
 [lib]
-name = "flowstrap_lib"
+name = "vstarstrap_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]

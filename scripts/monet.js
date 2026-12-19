@@ -1,10 +1,10 @@
 import { Image as TauriImage } from '@tauri-apps/api/image';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import markSvg from '../src-tauri/flowstrap.svg?raw';
+import markSvg from '../src-tauri/vstarstrap.svg?raw';
 
-window.FlowstrapMonet = (function () {
+window.VStarStrapMonet = (function () {
   function hexToHsl(hex) {
-    let h = String(hex || '#00AEC9').replace('#', '').trim();
+    let h = String(hex || '#C9B6F2').replace('#', '').trim();
     if (h.length === 3) h = h.split('').map(c => c + c).join('');
     const r = parseInt(h.slice(0, 2), 16) / 255;
     const g = parseInt(h.slice(2, 4), 16) / 255;
@@ -37,8 +37,8 @@ window.FlowstrapMonet = (function () {
   // Shift the six colours of the supplied artwork together, retaining the
   // contrast between the crests, the two bands and the two outer layers.
   const brandTones = {
-    dark: ['#003640', '#004957', '#5cd5ee', '#25b8d9', '#b5ebff', '#82def8'],
-    light: ['#b5ebff', '#d9f5ff', '#00687b', '#0089a3', '#009cb8', '#2fc0de']
+    dark: ['#1e1235', '#2a1b4a', '#b99af7', '#9b7be0', '#e7d9ff', '#d2bdfc'],
+    light: ['#e3d4ff', '#f1e9ff', '#5b3ba8', '#6e4cc0', '#7c55d6', '#9c7be8']
   };
   const layers = ['outer', 'inner', 'upper', 'upper-wave', 'lower', 'lower-wave'];
   let currentMark, iconTimer;
@@ -62,7 +62,7 @@ window.FlowstrapMonet = (function () {
   }
 
   function applyBrand(seed, scheme, variant, nativeIcon) {
-    if (!/^#[a-f\d]{6}$/i.test(seed)) seed = '#00aec9';
+    if (!/^#[a-f\d]{6}$/i.test(seed)) seed = '#c9b6f2';
     const [h, s, l] = hexToHsl(seed);
     const tones = brandTones[scheme] || brandTones.dark;
     const palette = {};
@@ -70,18 +70,18 @@ window.FlowstrapMonet = (function () {
       const [baseHue, saturation, tone] = hexToHsl(tones[index]);
       const chroma = variant === 'monochrome' ? 0 : saturation * s / 100;
       const shift = (l - 39) * .1;
-      palette[layer] = seed.toLowerCase() === '#00aec9' && variant !== 'monochrome' ? tones[index]
-        : `hsl(${h + baseHue - 188} ${chroma}% ${Math.min(98, tone + shift)}%)`;
+      palette[layer] = seed.toLowerCase() === '#c9b6f2' && variant !== 'monochrome' ? tones[index]
+        : `hsl(${h + baseHue - 259} ${chroma}% ${Math.min(98, tone + shift)}%)`;
     }
     // External SVGs don't inherit the document's custom properties. Bake the
     // same palette into a local vector URL; only Windows needs RGBA pixels.
-    const svg = markSvg.replace(/var\(--flow-([a-z-]+), #[a-fA-F0-9]+\)/g, (_, role) => palette[role]);
+    const svg = markSvg.replace(/var\(--vstar-([a-z-]+), #[a-fA-F0-9]+\)/g, (_, role) => palette[role]);
     const uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     if (currentMark === uri) return;
     currentMark = uri;
     const style = document.getElementById('appTheme').style;
     for (const [role, color] of Object.entries(palette)) style.setProperty('--brand-' + role, color);
-    style.setProperty('--flow-mark', `url("${uri}")`);
+    style.setProperty('--vstar-mark', `url("${uri}")`);
     document.querySelector('link[rel="icon"]').href = uri;
     if (nativeIcon && window.__TAURI_INTERNALS__) {
       clearTimeout(iconTimer);

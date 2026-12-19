@@ -107,7 +107,7 @@ fn present(menu: WebviewWindow, player: Player, anchor: layout::Position) -> tau
         }
         let _ = menu.as_ref().set_focus();
         if menu
-            .emit_to("overlay", "flowstrap:overlay-open", ())
+            .emit_to("overlay", "vstarstrap:overlay-open", ())
             .is_err()
             || !post(&app, PRESENTED, hwnd as usize)
         {
@@ -242,7 +242,7 @@ impl Drawer {
             return;
         }
         self.phase = Phase::Exiting;
-        let _ = app.emit_to("overlay", "flowstrap:overlay-close", ());
+        let _ = app.emit_to("overlay", "vstarstrap:overlay-close", ());
         if let Some(p) = player.filter(|p| p.valid()) {
             let id = self.hwnd;
             let _ = app.run_on_main_thread(move || unsafe {

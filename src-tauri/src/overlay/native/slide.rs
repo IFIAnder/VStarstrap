@@ -13,9 +13,9 @@ pub(super) fn background(theme: &Value) -> Color {
         .filter(|s| s.len() == 6)
         .and_then(|s| u32::from_str_radix(s, 16).ok())
         .unwrap_or(if theme["scheme"] == "light" {
-            0xf3f8fa
+            0xfdf3ff
         } else {
-            0x0e1416
+            0x170529
         });
     Color((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255)
 }

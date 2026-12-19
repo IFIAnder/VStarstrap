@@ -1,6 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { invoke } from '@tauri-apps/api/core';
-import { createFlowLoader } from './flow-loader.js';
+import { createVStarLoader } from './vstar-loader.js';
 import '../styles/launch.css';
 
 const byId = id => document.getElementById(id);
@@ -23,7 +23,7 @@ export function createLaunchWindow({ desktop, onCancel, report }) {
   }
   const stage = byId('splashPreviewBox');
   stage.append(sample);
-  const animateLogo = createFlowLoader(block.querySelector('.launch-emblem'));
+  const animateLogo = createVStarLoader(block.querySelector('.launch-emblem'));
   // offset* measures the untransformed card. Observing both boxes also covers
   // tab changes, a different style and late font/component layout.
   const fitSample = new ResizeObserver(() => {
@@ -72,7 +72,7 @@ export function createLaunchWindow({ desktop, onCancel, report }) {
     const name = updating ? '更新日志' : '启动日志';
     toggle.setAttribute('aria-label', (expanded ? '收起' : '展开') + name);
     toggle.querySelector('.log-caption').textContent = expanded ? '收起日志' : name;
-    byId('launchLogToggleIcon').innerHTML = window.FlowstrapIcons.svg(expanded ? 'chevronUp' : 'chevronDown');
+    byId('launchLogToggleIcon').innerHTML = window.VStarStrapIcons.svg(expanded ? 'chevronUp' : 'chevronDown');
     if (expanded) log.scrollTop = log.scrollHeight;
   }
 

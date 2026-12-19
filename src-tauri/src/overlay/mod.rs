@@ -297,7 +297,7 @@ pub(crate) fn update_metrics(app: &AppHandle, pid: u32, job: &str, metrics: Metr
 fn changed(app: &AppHandle) {
     #[cfg(windows)]
     native::notify(app, native::UPDATE);
-    let _ = app.emit_to("overlay", "flowstrap:overlay-update", ());
+    let _ = app.emit_to("overlay", "vstarstrap:overlay-update", ());
 }
 
 #[tauri::command]
@@ -324,7 +324,7 @@ pub(crate) fn configure_overlay(
             state.capture.stop();
         }
     }
-    let _ = app.emit_to("island", "flowstrap:overlay-theme", theme);
+    let _ = app.emit_to("island", "vstarstrap:overlay-theme", theme);
     changed(app);
     Ok(())
 }
@@ -424,7 +424,7 @@ pub(crate) async fn overlay_action(
                 if !prefs.tracking || !prefs.rpc_available {
                     return Err("请先在集成中启用活动追踪并填写 Discord Application ID".into());
                 }
-                app.emit_to("main", "flowstrap:overlay-rpc", !prefs.rpc)
+                app.emit_to("main", "vstarstrap:overlay-rpc", !prefs.rpc)
                     .map_err(|e| e.to_string())
             }
             "rejoin" | "rematch" => {
@@ -435,13 +435,13 @@ pub(crate) async fn overlay_action(
                 native::from_menu(&window, native::CLOSE)?;
                 app.emit_to(
                     "main",
-                    "flowstrap:rejoin",
+                    "vstarstrap:rejoin",
                     json!({"job":room.job_id,"rematch":action == "rematch"}),
                 )
                 .map_err(|e| e.to_string())
             }
             "replay" => app
-                .emit_to("main", "flowstrap:overlay-replay", !prefs.prefs.auto_replay)
+                .emit_to("main", "vstarstrap:overlay-replay", !prefs.prefs.auto_replay)
                 .map_err(|e| e.to_string()),
             "screenshot" | "media" => {
                 let app = app.clone();

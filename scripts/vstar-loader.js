@@ -1,4 +1,4 @@
-// Adapted from the supplied Flowstrap loader. Only the live launch card owns
+// Adapted from the supplied VStarStrap loader. Only the live launch card owns
 // SVG ids and a frame clock; the settings thumbnail uses the static artwork.
 const beatDuration = 1.65;
 const radians = Math.PI / 180;
@@ -45,13 +45,13 @@ function beat(time) {
   return { index, coil, whip, impulse, rotation: 14 + (index + whip) * 45 };
 }
 
-export function createFlowLoader(host) {
-  const svg = document.getElementById('flowLoaderTemplate').content.firstElementChild.cloneNode(true);
+export function createVStarLoader(host) {
+  const svg = document.getElementById('vstarLoaderTemplate').content.firstElementChild.cloneNode(true);
   host.append(svg);
-  const parts = Object.fromEntries([...svg.querySelectorAll('[data-fs]')].map(el => [el.dataset.fs, el]));
+  const parts = Object.fromEntries([...svg.querySelectorAll('[data-vstar]')].map(el => [el.dataset.vstar, el]));
   const drops = droplets.map(([, , , , , color]) => {
     const circle = document.createElementNS(svg.namespaceURI, 'circle');
-    circle.setAttribute('fill', `var(--flow-${color})`);
+    circle.setAttribute('fill', `var(--vstar-${color})`);
     parts.drops.append(circle);
     return circle;
   });

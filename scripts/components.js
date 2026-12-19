@@ -31,4 +31,4 @@ class CaptionTooltip extends M3eTooltipElement {
     }
   }
 }
-customElements.define('flow-caption-tooltip', CaptionTooltip);
+customElements.define('vstar-caption-tooltip', CaptionTooltip);

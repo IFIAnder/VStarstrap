@@ -33,7 +33,7 @@ pub(super) fn fatal(message: &str) -> ! {
         MessageBoxW(
             std::ptr::null_mut(),
             HSTRING::from(message).as_ptr(),
-            HSTRING::from("Flowstrap 安装程序").as_ptr(),
+            HSTRING::from("VStarStrap 安装程序").as_ptr(),
             MB_ICONERROR,
         );
     }
@@ -64,15 +64,15 @@ impl Paths {
             config: folder(&FOLDERID_RoamingAppData)?.join(identifier),
             data: local.join(identifier),
             local,
-            desktop: folder(&FOLDERID_Desktop)?.join("Flowstrap.lnk"),
-            menu: folder(&FOLDERID_Programs)?.join("Flowstrap.lnk"),
+            desktop: folder(&FOLDERID_Desktop)?.join("VStarStrap.lnk"),
+            menu: folder(&FOLDERID_Programs)?.join("VStarStrap.lnk"),
         })
     }
 
     pub fn acquire_lock(&self) -> Result<File, String> {
         let lock = self
             .local
-            .join("com.flowstrap.installer")
+            .join("com.vstarstrap.installer")
             .join("setup.lock");
         crate::guard_path(&lock)?;
         fs::create_dir_all(lock.parent().unwrap()).map_err(crate::io_error)?;
@@ -88,7 +88,7 @@ impl Paths {
     pub fn options(&self, original: Option<&Path>, root: &RegKey) -> Result<Options, String> {
         let install_path = original
             .map(Path::to_owned)
-            .unwrap_or_else(|| self.local.join("Flowstrap"));
+            .unwrap_or_else(|| self.local.join("VStarStrap"));
         let protocol = registry::protocol(root).map_err(crate::io_error)?;
         let register_protocol = if original.is_some() {
             protocol.as_deref() == Some(&registry::command(&install_path))

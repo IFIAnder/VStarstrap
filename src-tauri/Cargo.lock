@@ -890,7 +890,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "flowstrap"
+name = "vstarstrap"
 version = "0.1.2"
 dependencies = [
  "base64 0.22.1",

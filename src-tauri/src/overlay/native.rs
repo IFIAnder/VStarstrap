@@ -324,7 +324,7 @@ impl Keys {
                     ));
                 }
             }
-            let _ = app.emit_to("main", "flowstrap:hotkey-status", &warning);
+            let _ = app.emit_to("main", "vstarstrap:hotkey-status", &warning);
             if !warning.is_empty() {
                 crate::toast(app, &warning);
             }
@@ -459,7 +459,7 @@ pub(super) fn start(app: AppHandle) {
                     hooks.push(Hook::new(EVENT_OBJECT_DESTROY, p.pid));
                     hooks.push(Hook::new(EVENT_OBJECT_LOCATIONCHANGE, p.pid));
                 }
-                let _ = app.emit_to("overlay", "flowstrap:overlay-update", ());
+                let _ = app.emit_to("overlay", "vstarstrap:overlay-update", ());
             }
             let eligible = prefs.enabled && target.is_some() && (game.is_some() || in_menu);
             // Never reserve a shortcut for a merely pending game activation.

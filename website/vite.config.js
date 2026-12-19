@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
   return {
     appType: 'mpa',
     plugins: [{
-      name: 'flowstrap-pages',
+      name: 'vstarstrap-pages',
       configureServer: localRelease,
       configurePreviewServer: localRelease,
       transformIndexHtml: {

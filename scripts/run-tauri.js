@@ -35,12 +35,12 @@ function rustupShimDirectories() {
 }
 
 function findRustToolchain() {
-  const override = process.env.FLOWSTRAP_RUST_BIN?.trim().replace(/^"|"$/g, "");
+  const override = process.env.VSTARSTRAP_RUST_BIN?.trim().replace(/^"|"$/g, "");
   if (override) {
     const binDir = path.resolve(projectRoot, override);
     if (!hasRustTools(binDir)) {
       throw new Error(
-        `FLOWSTRAP_RUST_BIN points to "${binDir}", but cargo and rustc were not both found there. ` +
+        `VSTARSTRAP_RUST_BIN points to "${binDir}", but cargo and rustc were not both found there. ` +
         `Set it to the Rust toolchain's bin directory.`,
       );
     }
@@ -147,8 +147,8 @@ function main() {
   const rustBin = findRustToolchain();
   if (!rustBin) {
     console.error(
-      "Flowstrap could not find a usable Rust toolchain (cargo and rustc).\n" +
-      "Install Rust, add its toolchain bin directory to PATH, or set FLOWSTRAP_RUST_BIN " +
+      "VStarStrap could not find a usable Rust toolchain (cargo and rustc).\n" +
+      "Install Rust, add its toolchain bin directory to PATH, or set VSTARSTRAP_RUST_BIN " +
       "to that directory. See README.md under '开发与构建'.",
     );
     process.exitCode = 1;
@@ -157,7 +157,7 @@ function main() {
 
   const cliPath = path.join(projectRoot, "node_modules", "@tauri-apps", "cli", "tauri.js");
   if (!fs.existsSync(cliPath)) {
-    console.error("Tauri CLI is missing. Run `npm ci` from the Flowstrap project directory first.");
+    console.error("Tauri CLI is missing. Run `npm ci` from the VStarStrap project directory first.");
     process.exitCode = 1;
     return;
   }
@@ -179,8 +179,8 @@ function main() {
     }
   }
 
-  console.log(`[flowstrap] Rust toolchain: ${rustBin}`);
-  if (mingwBin) console.log(`[flowstrap] Windows GNU tools: ${mingwBin}`);
+  console.log(`[vstarstrap] Rust toolchain: ${rustBin}`);
+  if (mingwBin) console.log(`[vstarstrap] Windows GNU tools: ${mingwBin}`);
 
   const child = spawn(process.execPath, [cliPath, ...args], {
     cwd: projectRoot,
@@ -200,7 +200,7 @@ function main() {
   process.on("SIGTERM", () => handleSignal("SIGTERM"));
 
   child.on("error", (error) => {
-    console.error(`[flowstrap] Failed to start Tauri CLI: ${error.message}`);
+    console.error(`[vstarstrap] Failed to start Tauri CLI: ${error.message}`);
     process.exitCode = 1;
   });
   child.on("exit", (code, signal) => {
@@ -211,6 +211,6 @@ function main() {
 try {
   main();
 } catch (error) {
-  console.error(`[flowstrap] ${error instanceof Error ? error.message : String(error)}`);
+  console.error(`[vstarstrap] ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
 }

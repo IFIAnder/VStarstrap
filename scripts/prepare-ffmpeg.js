@@ -93,10 +93,10 @@ function extractArchive(zipPath, destDir) {
 }
 
 async function downloadFile(url, destPath) {
-  console.log(`[flowstrap] 正在下载 FFmpeg LGPL 构建包：${url}`);
+  console.log(`[vstarstrap] 正在下载 FFmpeg LGPL 构建包：${url}`);
   const resp = await fetch(url, {
     redirect: "follow",
-    headers: { "User-Agent": "Flowstrap-Build/1.0" },
+    headers: { "User-Agent": "VStarStrap-Build/1.0" },
   });
   if (!resp.ok) {
     throw new Error(`下载 FFmpeg 失败：HTTP ${resp.status} ${resp.statusText}`);
@@ -112,11 +112,11 @@ async function main() {
   const force = process.argv.includes("--force");
   fs.mkdirSync(resourcesDir, { recursive: true });
 
-  const overrideBin = process.env.FLOWSTRAP_FFMPEG_BIN?.trim().replace(/^"|"$/g, "");
+  const overrideBin = process.env.VSTARSTRAP_FFMPEG_BIN?.trim().replace(/^"|"$/g, "");
   if (overrideBin) {
     const resolved = path.resolve(projectRoot, overrideBin);
     if (!isNonEmptyFile(resolved)) {
-      throw new Error(`FLOWSTRAP_FFMPEG_BIN 指向的文件不存在或为空：${resolved}`);
+      throw new Error(`VSTARSTRAP_FFMPEG_BIN 指向的文件不存在或为空：${resolved}`);
     }
     verifyGfxcapture(resolved);
     fs.copyFileSync(resolved, targetExe);
@@ -132,25 +132,25 @@ async function main() {
     } else if (!isNonEmptyFile(targetLicense)) {
       fs.writeFileSync(targetLicense, DEFAULT_LICENSE_NOTICE, "utf8");
     }
-    console.log(`[flowstrap] 已从本地路径准备内置 FFmpeg：${resolved}`);
+    console.log(`[vstarstrap] 已从本地路径准备内置 FFmpeg：${resolved}`);
     return;
   }
 
   if (!force && isNonEmptyFile(targetExe) && isNonEmptyFile(targetLicense)) {
     verifyGfxcapture(targetExe);
-    console.log(`[flowstrap] 内置 FFmpeg 已就绪：${targetExe}`);
+    console.log(`[vstarstrap] 内置 FFmpeg 已就绪：${targetExe}`);
     return;
   }
 
-  const downloadUrl = process.env.FLOWSTRAP_FFMPEG_URL?.trim() || DEFAULT_URL;
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "flowstrap-ffmpeg-"));
+  const downloadUrl = process.env.VSTARSTRAP_FFMPEG_URL?.trim() || DEFAULT_URL;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vstarstrap-ffmpeg-"));
   try {
     const zipPath = path.join(tmpDir, "ffmpeg.zip");
     const extractDir = path.join(tmpDir, "extracted");
     fs.mkdirSync(extractDir, { recursive: true });
 
     await downloadFile(downloadUrl, zipPath);
-    console.log("[flowstrap] 正在提取 ffmpeg.exe 与许可文件...");
+    console.log("[vstarstrap] 正在提取 ffmpeg.exe 与许可文件...");
     extractArchive(zipPath, extractDir);
 
     const extractedExe = findFileRecursive(extractDir, "ffmpeg.exe");
@@ -169,13 +169,13 @@ async function main() {
       fs.writeFileSync(targetLicense, DEFAULT_LICENSE_NOTICE, "utf8");
     }
     const mb = (fs.statSync(targetExe).size / (1024 * 1024)).toFixed(1);
-    console.log(`[flowstrap] 内置 FFmpeg 准备完成（${mb} MB）：${targetExe}`);
+    console.log(`[vstarstrap] 内置 FFmpeg 准备完成（${mb} MB）：${targetExe}`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
 main().catch((err) => {
-  console.error(`[flowstrap] ${err instanceof Error ? err.message : String(err)}`);
+  console.error(`[vstarstrap] ${err instanceof Error ? err.message : String(err)}`);
   process.exitCode = 1;
 });

@@ -27,7 +27,7 @@ fn public(ip: Ipv4Addr) -> bool {
 
 fn echo(ip: Ipv4Addr) -> Option<u16> {
     let address = u32::from_ne_bytes(ip.octets());
-    let request = b"Flowstrap";
+    let request = b"VStarStrap";
     // Aligned storage for the reply, payload and possible ICMP error header.
     let mut buffer = [0u64; 16];
     unsafe {

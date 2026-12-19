@@ -1,10 +1,10 @@
-# Flowstrap 详细说明与开发指南
+# VStarStrap 详细说明与开发指南
 
 本文件承接主页精简后的细则说明，涵盖游戏内叠加层、即时回放、RB-Linker、本地数据与测试命令。
 
 ## 启动器更新与下载加速
 
-Windows 地区设为中国大陆时，启动器和安装向导优先从 GH Proxy（`gh-proxy.org`）下载公开的 Flowstrap 安装包，其他地区优先直连 GitHub。首选线路 3 秒内未收到前 256 KiB 时，会同时尝试另一条线路，先收到有效数据的线路继续下载。大文件支持四段并行下载和断线续传。
+Windows 地区设为中国大陆时，启动器和安装向导优先从 GH Proxy（`gh-proxy.org`）下载公开的 VStarStrap 安装包，其他地区优先直连 GitHub。首选线路 3 秒内未收到前 256 KiB 时，会同时尝试另一条线路，先收到有效数据的线路继续下载。大文件支持四段并行下载和断线续传。
 
 版本、大小和 SHA-256 由 GitHub 直接提供，不经过 GH Proxy。允许预发布版本的客户端在 GitHub 版本接口受限时还会检查官方发布订阅源。下载或校验失败时换线路重试，校验未通过不会安装。Roblox 客户端和账号请求不走 GH Proxy。
 
@@ -16,7 +16,7 @@ Windows 地区设为中国大陆时，启动器和安装向导优先从 GH Proxy
 - **数据来源**：FPS 取自 Windows 的 Player 画面提交计数或游戏日志。房间、时长和 Ping 需要活动追踪，地区还需开启服务器位置提示。Ping 优先使用游戏日志；没有读数时，仅在游戏前台对已确认的游戏服务器低频测量 ICMP 往返时间。实时读数 5 秒后失效。
 - **建连耗时**：没有实时 Ping 时，「建连」显示本次进服时从选定中继到连接被接受的耗时。这是一次性测量，不是实时延迟。收到新 Ping 后会自动切换，离开房间即清除。两项都测不到时隐藏。
 - **房间与音量**：展开房间卡片可分别复制 Place ID 和 Job ID。公开服务器还可复制直连链接、重连原房或重新匹配。后两项仅在确认单个 Player 和当前房间后才会请求正常退出（最多等待 12 秒，不强杀）。重新匹配由 Roblox 分配房间，可能回到原服。音量控制只作用于对应的 Player 进程。
-- **截图与录制**：面板中可开关自动回放、查看录制计时，或用「一键截图」保存 PNG。截图始终只取游戏窗口，不使用显示器后备。「媒体文件夹」打开 `视频\Flowstrap`，录屏、回放和截图均保存在这里。
+- **截图与录制**：面板中可开关自动回放、查看录制计时，或用「一键截图」保存 PNG。截图始终只取游戏窗口，不使用显示器后备。「媒体文件夹」打开 `视频\VStarStrap`，录屏、回放和截图均保存在这里。
 
 ## 顶部灵动岛与 B 站直播联动（RB-Linker）
 
@@ -28,9 +28,9 @@ Windows 地区设为中国大陆时，启动器和安装向导优先从 GH Proxy
 
 ## 即时回放与持续录制（FFmpeg）
 
-- **自动缓冲**：保持 Flowstrap 与游戏内菜单开启，Player 首次进入前台即自动在内存缓冲最近 30 秒 H.264/AAC 分组（上限 96 MiB），按 `Alt + Shift + S` 输出 MP4 至 `视频\Flowstrap`。
+- **自动缓冲**：保持 VStarStrap 与游戏内菜单开启，Player 首次进入前台即自动在内存缓冲最近 30 秒 H.264/AAC 分组（上限 96 MiB），按 `Alt + Shift + S` 输出 MP4 至 `视频\VStarStrap`。
 - **系统要求**：Windows Build `20348` 及以上、支持硬件编码（按 `NVENC → AMF → QSV` 依次尝试）的显卡驱动。
-- **内置 FFmpeg**：Windows 安装包已自带 LGPL 版 `ffmpeg.exe`（安装到 `flowstrap.exe` 同目录，许可见 `licenses/ffmpeg.txt`），安装完即可使用回放与录屏。若是从源码自行构建，`npm run tauri:build` 会自动运行 `npm run prepare:ffmpeg` 下载并校验；如需改用本地版本，可设置环境变量 `FLOWSTRAP_FFMPEG_BIN` 指向你的 `ffmpeg.exe`（须支持 `hwnd`、`hmonitor`、`display_border`）：
+- **内置 FFmpeg**：Windows 安装包已自带 LGPL 版 `ffmpeg.exe`（安装到 `vstarstrap.exe` 同目录，许可见 `licenses/ffmpeg.txt`），安装完即可使用回放与录屏。若是从源码自行构建，`npm run tauri:build` 会自动运行 `npm run prepare:ffmpeg` 下载并校验；如需改用本地版本，可设置环境变量 `VSTARSTRAP_FFMPEG_BIN` 指向你的 `ffmpeg.exe`（须支持 `hwnd`、`hmonitor`、`display_border`）：
   ```powershell
   ffmpeg -hide_banner -h filter=gfxcapture
   ```
@@ -43,11 +43,18 @@ Windows 地区设为中国大陆时，启动器和安装向导优先从 GH Proxy
 - **字体与 Mods**：支持内置 OFL 字体或导入外部 `TTF / OTF / TTC`（≤ 64 MiB）；Mods 仅允许 `content` / `shaders` 下受支持的普通文件，拒绝符号链接。
 - **共享设置提示**：FPS 上限会写入 Roblox 共享的 `GlobalBasicSettings_13.xml`；可选的服务器大致地区查询会将服务器 IP 发往 `ipwho.is`。
 
+## 场景档案与命令面板
+
+- **场景档案**：在「场景档案」页可一键应用 6 套内置方案（默认均衡、低配流畅、高帧竞技、高清画质、直播录制、纯净模式）。档案快照包含主题与对比度、引擎设置、FastFlags、集成开关、叠加层与录制设置、字体与渠道配置；也可把当前状态保存为自定义档案（同名覆盖），支持应用、删除与随完整配置备份一起导入导出。
+- **命令面板**：按 `Ctrl + K` 呼出，可搜索并执行页面跳转、保存配置（`Ctrl + S`）、保存并启动、启动 Player / Studio、切换深浅色、编辑 FastFlags JSON、检查更新以及应用内置或自定义档案。支持 `↑` / `↓` 选择、`Enter` 执行、`Esc` 关闭。
+- **FastFlags 诊断**：FastFlags 页顶部会检查多项冲突（同时开启多个渲染器或光照阶段 flag、纹理覆盖开关与 `DFIntTextureQualityOverride` 不配对、纹理 / MSAA / 草地距离取值非法等），并在列表中给出可读提示；无问题时显示检查通过。
+- **默认主题**：默认种子色 `#C9B6F2`、`vibrant` 方案，深色与浅色模式统一为浅紫（薰衣草）观感；仍可在「外观」页切换种子色、方案、对比度与明暗。
+
 ## 开发与测试命令
 
 ```powershell
 # 若 Rust 安装在非标准位置
-$env:FLOWSTRAP_RUST_BIN = "D:\Rust\bin"
+$env:VSTARSTRAP_RUST_BIN = "D:\Rust\bin"
 npm run tauri:dev
 ```
 

@@ -15,26 +15,26 @@
   --shape-xxl: 48px;
   --shape-full: 9999px;
 
-  --sys-surface: #0e1416;
-  --sys-surface-container-lowest: #090f11;
-  --sys-surface-container-low: #151c1e;
-  --sys-surface-container: #1a2123;
-  --sys-surface-container-high: #242b2e;
-  --sys-surface-container-highest: #2e3639;
-  --sys-on-surface: #e0e3e5;
-  --sys-on-surface-variant: #bec8cb;
-  --sys-outline: #889296;
+  --sys-surface: #170529;
+  --sys-surface-container-lowest: #0e0419;
+  --sys-surface-container-low: #1d0831;
+  --sys-surface-container: #250e3b;
+  --sys-surface-container-high: #2c1344;
+  --sys-surface-container-highest: #33184d;
+  --sys-on-surface: #f2deff;
+  --sys-on-surface-variant: #baa2cf;
+  --sys-outline: #836d97;
 
-  --sys-primary: #5cd5ee;
-  --sys-on-primary: #003640;
-  --sys-primary-container: #004e5d;
-  --sys-on-primary-container: #b5ebff;
+  --sys-primary: #bb9eff;
+  --sys-on-primary: #3a008b;
+  --sys-primary-container: #402b5f;
+  --sys-on-primary-container: #f2deff;
 
-  --sys-secondary-container: #334a50;
-  --sys-on-secondary-container: #cee7ee;
+  --sys-secondary-container: #43285e;
+  --sys-on-secondary-container: #f2deff;
 
-  --sys-error: #ffb4ab;
-  --sys-on-error: #690005;
-  --sys-error-container: #6b1d1c;
-  --sys-on-error-container: #ffdad6;
+  --sys-error: #ff6e84;
+  --sys-on-error: #490013;
+  --sys-error-container: #4a1d33;
+  --sys-on-error-container: #f2deff;
 }

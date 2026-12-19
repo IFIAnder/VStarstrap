@@ -13,7 +13,7 @@ import { open, confirm } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 (function () {
-  const { svg: svgIcon, hydrate: hydrateIcons } = window.FlowstrapIcons;
+  const { svg: svgIcon, hydrate: hydrateIcons } = window.VStarStrapIcons;
 
   const PAGE_TITLES = {
     home: '概览',
@@ -22,7 +22,21 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     fastflags: 'FastFlags',
     mods: 'Mods',
     appearance: '外观',
-    deployment: '渠道与缓存'
+    profiles: '场景档案',
+    deployment: '渠道与缓存',
+    about: '关于'
+  };
+
+  const PAGE_ICONS = {
+    home: 'dashboard',
+    integrations: 'hub',
+    engine: 'tune',
+    fastflags: 'flag',
+    mods: 'puzzle',
+    appearance: 'palette',
+    profiles: 'layers',
+    deployment: 'cloud',
+    about: 'info'
   };
 
   const CHANNEL_DESCRIPTIONS = {
@@ -58,9 +72,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     sidebarCollapsed: false,
     dirty: false,
     theme: {
-      color: '#00AEC9',
+      color: '#C9B6F2',
       scheme: 'dark',
-      variant: 'expressive',
+      variant: 'vibrant',
       expressiveMotion: true,
       splashStyle: 'm3e'
     },
@@ -101,6 +115,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     cacheItems: [],
     recentGames: [],
     pinnedPlaces: [],
+    profiles: [],
+    activeProfile: '',
     capabilities: null,
     playerAllowedFlags: [...FALLBACK_ALLOWED_FLAGS],
     playerAllowlistUpdatedAt: null,
@@ -159,9 +175,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
   // Load local-only UI preferences (contrast & pinned places) safely
   try {
-    const savedContrast = localStorage.getItem('flowstrap_contrast_v1');
+    const savedContrast = localStorage.getItem('vstarstrap_contrast_v1');
     if (['standard', 'medium', 'high'].includes(savedContrast)) state.contrast = savedContrast;
-    const savedPins = JSON.parse(localStorage.getItem('flowstrap_pinned_places_v1') || '[]');
+    const savedPins = JSON.parse(localStorage.getItem('vstarstrap_pinned_places_v1') || '[]');
     if (Array.isArray(savedPins)) state.pinnedPlaces = savedPins.filter(p => p && /^\d+$/.test(String(p.id))).slice(0, 12);
   } catch (_) {}
 
@@ -191,11 +207,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       if (!isTauri) return;
       try {
         let legacyConfig = null;
-        try { legacyConfig = JSON.parse(localStorage.getItem('flowstrap_config_v1')); } catch (_) {}
+        try { legacyConfig = JSON.parse(localStorage.getItem('vstarstrap_config_v1')); } catch (_) {}
         const backend = await this.call('load_backend_state', { legacyConfig });
         if (!backend) return;
         applyBackendSnapshot(backend);
-        try { localStorage.removeItem('flowstrap_config_v1'); } catch (_) {}
+        try { localStorage.removeItem('vstarstrap_config_v1'); } catch (_) {}
         markDirty(false);
         const link = backend.capabilities?.protocolLaunch;
         if (link?.Err) showSnackbar(link.Err, 'alert');
@@ -209,8 +225,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     async bindEvents() {
       if (!isTauri) return;
       await overlay.events();
-      await listen('flowstrap:launch-progress', event => setLaunchProgress(event.payload || {}));
-      await listen('flowstrap:client-state', event => {
+      await listen('vstarstrap:launch-progress', event => setLaunchProgress(event.payload || {}));
+      await listen('vstarstrap:client-state', event => {
         const before = selectedInstallation();
         const previous = clientStatus;
         clientStatus = { ...clientStatus, ...event.payload };
@@ -219,14 +235,14 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         if (previous.playerRunning !== clientStatus.playerRunning || previous.studioRunning !== clientStatus.studioRunning ||
             current?.player !== before?.player || current?.studio !== before?.studio) updateKPIs();
       });
-      await listen('flowstrap:toast', event => {
+      await listen('vstarstrap:toast', event => {
         const payload = event.payload || {};
         showSnackbar(payload.text || '已完成', payload.icon || 'checkCircle');
       });
-      await listen('flowstrap:launch-result', event => finishLaunch(event.payload || {}));
-      await listen('flowstrap:update-result', event => finishPlayerUpdate(event.payload, true));
-      await listen('flowstrap:update-error', event => finishPlayerUpdate(event.payload, false));
-      await listen('flowstrap:allowlist-updated', event => {
+      await listen('vstarstrap:launch-result', event => finishLaunch(event.payload || {}));
+      await listen('vstarstrap:update-result', event => finishPlayerUpdate(event.payload, true));
+      await listen('vstarstrap:update-error', event => finishPlayerUpdate(event.payload, false));
+      await listen('vstarstrap:allowlist-updated', event => {
         const payload = event.payload || {};
         state.playerAllowedFlags = Array.isArray(payload.flags) && payload.flags.length ? payload.flags : [...FALLBACK_ALLOWED_FLAGS];
         state.playerAllowlistUpdatedAt = payload.updatedAt || null;
@@ -235,7 +251,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         renderFastFlags();
         updateKPIs();
       });
-      await listen('flowstrap:app-update-progress', event => {
+      await listen('vstarstrap:app-update-progress', event => {
         const { percent, version } = event.payload;
         if (!appUpdateBusy || !Number.isFinite(percent)) return;
         const bar = document.getElementById('appUpdateProgress');
@@ -244,16 +260,16 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         document.getElementById('appUpdateStatusLine').textContent = percent >= 100
           ? `正在校验 v${version} 安装包` : `正在下载 v${version} · ${percent}%`;
       });
-      await listen('flowstrap:recent-games-updated', event => {
+      await listen('vstarstrap:recent-games-updated', event => {
         const payload = event.payload || {};
         state.recentGames = Array.isArray(payload.games) ? payload.games : state.recentGames;
         renderRecentGames();
       });
-      await listen('flowstrap:discord-join', event => {
+      await listen('vstarstrap:discord-join', event => {
         joinStatus = state.integrations.discordJoin ? event.payload : null;
         renderJoinStatus();
       });
-      await listen('flowstrap:activity', event => {
+      await listen('vstarstrap:activity', event => {
         const activity = event.payload || {};
         const title = activity.title || 'Roblox';
         const region = activity.region ? ` · ${activity.region}` : '';
@@ -291,7 +307,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   async function confirmAction(text) {
-    return isTauri ? confirm(text, { title: 'Flowstrap', kind: 'warning' }) : window.confirm(text);
+    return isTauri ? confirm(text, { title: 'VStarStrap', kind: 'warning' }) : window.confirm(text);
   }
 
   async function runOperation(event, payload) {
@@ -308,7 +324,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const handler = handlerKey ? handlers[handlerKey] : null;
     try {
       if (typeof handler === 'function') return await handler(payload);
-      if (!isTauri) throw new Error('请在 Flowstrap 桌面版中使用此功能');
+      if (!isTauri) throw new Error('请在 VStarStrap 桌面版中使用此功能');
       if (!state.desktopReady) throw new Error('桌面后端未就绪，请检查配置后重新打开');
 
       if (event === 'saveConfig' || event === 'launch') {
@@ -425,7 +441,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       ? new Date(state.playerAllowlistUpdatedAt).toLocaleDateString()
       : '本机允许列表';
     document.getElementById('engineAllowlistStatus').textContent =
-      `Player FastFlags 允许列表：${allowed.size} 项（${allowlistDate}）。Flowstrap 会尝试写入所有格式有效的设置，客户端可能忽略列表外的项。`;
+      `Player FastFlags 允许列表：${allowed.size} 项（${allowlistDate}）。VStarStrap 会尝试写入所有格式有效的设置，客户端可能忽略列表外的项。`;
   }
 
   function configureActivityRuntime() {
@@ -458,6 +474,15 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     if (!config?.fontScope && ['Inter', 'Noto Sans SC', 'JetBrains Mono'].includes(next.font)) next.fontScope = 'builder';
     if (!['all', 'builder'].includes(next.fontScope) || (next.font === 'Custom' && !next.customFont)) throw new Error('游戏字体设置不完整');
     next.fastFlags = flagsToRows(config?.fastFlags || {});
+    next.profiles = (Array.isArray(next.profiles) ? next.profiles : [])
+      .filter(profile => profile && typeof profile === 'object' && typeof profile.name === 'string' && profile.name.trim())
+      .map(profile => ({
+        id: typeof profile.id === 'string' && profile.id ? profile.id : `profile-${Math.random().toString(36).slice(2, 10)}`,
+        name: profile.name.trim().slice(0, 40),
+        createdAt: typeof profile.createdAt === 'string' ? profile.createdAt : null,
+        updatedAt: typeof profile.updatedAt === 'string' ? profile.updatedAt : null,
+        snapshot: profile.snapshot && typeof profile.snapshot === 'object' && !Array.isArray(profile.snapshot) ? profile.snapshot : {}
+      }));
     return next;
   }
 
@@ -516,7 +541,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   function updateMonetHexes() {
     requestAnimationFrame(() => {
       document.querySelectorAll('#monetStrip .monet-cell').forEach(cell => {
-        const hex = window.FlowstrapMonet.readComputedHex(cell);
+        const hex = window.VStarStrapMonet.readComputedHex(cell);
         const out = cell.querySelector('.monet-hex');
         if (out && hex) out.textContent = hex;
       });
@@ -531,7 +556,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     themeEl.setAttribute('contrast', state.contrast || 'standard');
     themeEl.setAttribute('motion', state.theme.expressiveMotion ? 'expressive' : 'standard');
 
-    window.FlowstrapMonet.apply(state.theme.color, state.theme.scheme, state.theme.variant);
+    window.VStarStrapMonet.apply(state.theme.color, state.theme.scheme, state.theme.variant);
     overlay.sync();
 
     const isLight = state.theme.scheme === 'light';
@@ -651,7 +676,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     });
   }
 
-  function applyEnginePreset(presetId) {
+  function applyEnginePreset(presetId, options = {}) {
     if (presetId === 'balanced') {
       state.engine.fps = 0;
       state.engine.renderer = 'Automatic';
@@ -662,7 +687,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       state.engine.disableAltEnter = false;
       ['renderer', 'lighting', 'texture', 'msaa', 'disableShadows', 'disableAltEnter'].forEach(syncEngineToFlags);
       removeFastFlags([dpiScaleKey, graySkyKey, ...grassKeys]);
-      showSnackbar('已应用「默认均衡」方案');
+      if (!options.silent) showSnackbar('已应用「默认均衡」方案');
     } else if (presetId === 'lowend') {
       state.engine.fps = 120;
       state.engine.renderer = 'Direct3D 11';
@@ -676,7 +701,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       upsertFastFlag('FIntFRMMinGrassDistance', '0', 'render');
       upsertFastFlag('FIntGrassMovementReducedMotionFactor', '0', 'render');
       removeFastFlags([dpiScaleKey, graySkyKey]);
-      showSnackbar('已应用「低配流畅」方案');
+      if (!options.silent) showSnackbar('已应用「低配流畅」方案');
     } else if (presetId === 'competitive') {
       state.engine.fps = 240;
       state.engine.renderer = 'Direct3D 11';
@@ -689,7 +714,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       upsertFastFlag(dpiScaleKey, 'True', 'ui');
       upsertFastFlag(graySkyKey, 'True', 'render');
       removeFastFlags(grassKeys);
-      showSnackbar('已应用「高帧竞技」方案');
+      if (!options.silent) showSnackbar('已应用「高帧竞技」方案');
     } else if (presetId === 'quality') {
       state.engine.fps = 144;
       state.engine.renderer = 'Direct3D 11';
@@ -701,7 +726,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       ['renderer', 'lighting', 'texture', 'msaa', 'disableShadows', 'disableAltEnter'].forEach(syncEngineToFlags);
       upsertFastFlag(dpiScaleKey, 'True', 'ui');
       removeFastFlags([graySkyKey, ...grassKeys]);
-      showSnackbar('已应用「高清画质」方案');
+      if (!options.silent) showSnackbar('已应用「高清画质」方案');
     }
 
     document.querySelectorAll('#enginePresetGrid .preset-tile').forEach(tile => {
@@ -715,6 +740,373 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     renderFastFlags();
     updateKPIs();
     markDirty(true);
+  }
+
+  /* ── Scene profiles ─────────────────────────────────────────────────── */
+
+  const THEME_VARIANTS = ['tonal-spot', 'vibrant', 'expressive', 'monochrome'];
+  const SPLASH_STYLES = ['m3e', 'fluent', 'vista', 'minimal'];
+  const CONTRAST_LEVELS = ['standard', 'medium', 'high'];
+
+  const BUILTIN_PROFILES = [
+    {
+      id: 'balanced', title: '默认均衡',
+      apply() {
+        applyEnginePreset('balanced', { silent: true });
+        state.integrations = clone(DEFAULT_STATE.integrations);
+        state.overlay = clone(overlayDefaults);
+      }
+    },
+    {
+      id: 'lowend', title: '低配流畅',
+      apply() {
+        applyEnginePreset('lowend', { silent: true });
+        state.integrations = clone(DEFAULT_STATE.integrations);
+        state.overlay = clone(overlayDefaults);
+      }
+    },
+    {
+      id: 'competitive', title: '高帧竞技',
+      apply() {
+        applyEnginePreset('competitive', { silent: true });
+        state.integrations = clone(DEFAULT_STATE.integrations);
+        state.overlay = clone(overlayDefaults);
+      }
+    },
+    {
+      id: 'quality', title: '高清画质',
+      apply() {
+        applyEnginePreset('quality', { silent: true });
+        state.integrations = clone(DEFAULT_STATE.integrations);
+        state.overlay = clone(overlayDefaults);
+      }
+    },
+    {
+      id: 'stream', title: '直播录制',
+      apply() {
+        applyEnginePreset('balanced', { silent: true });
+        state.overlay = { ...clone(overlayDefaults), enabled: true, hud: true, autoReplay: true, hudRegion: true, hudPerformance: true, hudClock: true, hudCapture: true };
+        state.integrations = { ...clone(DEFAULT_STATE.integrations), activityTracking: true, serverLocation: true };
+        if (/^[1-9][0-9]{15,19}$/.test(String(state.integrations.discordAppId || '').trim())) state.integrations.discordRpc = true;
+      }
+    },
+    {
+      id: 'clean', title: '纯净模式',
+      apply() {
+        applyEnginePreset('balanced', { silent: true });
+        state.integrations = clone(DEFAULT_STATE.integrations);
+        state.overlay = { ...clone(overlayDefaults), enabled: false, hud: false, autoReplay: false };
+      }
+    }
+  ];
+
+  function sanitizeTheme(theme) {
+    const next = { ...DEFAULT_STATE.theme, ...(theme && typeof theme === 'object' ? theme : {}) };
+    if (!/^#[0-9a-f]{6}$/i.test(String(next.color))) next.color = DEFAULT_STATE.theme.color;
+    if (!['light', 'dark'].includes(next.scheme)) next.scheme = DEFAULT_STATE.theme.scheme;
+    if (!THEME_VARIANTS.includes(next.variant)) next.variant = DEFAULT_STATE.theme.variant;
+    if (!SPLASH_STYLES.includes(next.splashStyle)) next.splashStyle = DEFAULT_STATE.theme.splashStyle;
+    next.expressiveMotion = next.expressiveMotion !== false;
+    return next;
+  }
+
+  function currentProfileSnapshot() {
+    return {
+      theme: clone(state.theme),
+      contrast: state.contrast || 'standard',
+      engine: clone(state.engine),
+      fastFlags: buildFlagsJson(),
+      integrations: clone(state.integrations),
+      overlay: clone(state.overlay),
+      font: state.font,
+      fontScope: state.fontScope,
+      deployment: clone(state.deployment)
+    };
+  }
+
+  function applyProfileSnapshot(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return false;
+    const plain = value => value && typeof value === 'object' && !Array.isArray(value);
+    state.theme = sanitizeTheme(snapshot.theme);
+    state.contrast = CONTRAST_LEVELS.includes(snapshot.contrast) ? snapshot.contrast : 'standard';
+    state.engine = { ...DEFAULT_STATE.engine, ...(plain(snapshot.engine) ? snapshot.engine : {}) };
+    state.fastFlags = flagsToRows(plain(snapshot.fastFlags) ? snapshot.fastFlags : {});
+    state.integrations = { ...DEFAULT_STATE.integrations, ...(plain(snapshot.integrations) ? snapshot.integrations : {}) };
+    state.overlay = { ...overlayDefaults, ...(plain(snapshot.overlay) ? snapshot.overlay : {}) };
+    if (typeof snapshot.font === 'string' && snapshot.font) state.font = snapshot.font;
+    state.fontScope = snapshot.fontScope === 'builder' ? 'builder' : 'all';
+    if (plain(snapshot.deployment)) state.deployment = { ...DEFAULT_STATE.deployment, ...snapshot.deployment };
+    return true;
+  }
+
+  function profileSummary(profile) {
+    const snapshot = profile.snapshot || {};
+    const flagCount = snapshot.fastFlags && typeof snapshot.fastFlags === 'object' ? Object.keys(snapshot.fastFlags).length : 0;
+    const scheme = snapshot.theme?.scheme === 'light' ? '浅色' : '深色';
+    const fps = snapshot.engine?.fps ? `${snapshot.engine.fps} FPS` : '默认帧率';
+    return `${scheme} · ${fps} · ${flagCount} 项 FastFlags`;
+  }
+
+  function renderProfiles() {
+    const list = document.getElementById('profileList');
+    if (!list) return;
+    const badge = document.getElementById('badgeProfiles');
+    if (badge) badge.textContent = String(state.profiles.length);
+    document.querySelectorAll('#builtinProfileGrid .preset-tile').forEach(tile => {
+      tile.classList.toggle('active', state.activeProfile === `builtin:${tile.dataset.builtinProfile}`);
+    });
+    if (!state.profiles.length) {
+      list.innerHTML = `<div class="empty-block">
+        <span class="ico" data-ico="bookmark"></span>
+        <strong>还没有自定义档案</strong>
+        <span class="item-desc">调好设置后，在上方输入名称并点击「保存当前为档案」。</span>
+      </div>`;
+      hydrateIcons(list);
+      return;
+    }
+    list.innerHTML = state.profiles.map(profile => {
+      const active = state.activeProfile === profile.id;
+      const stamp = profile.updatedAt ? new Date(profile.updatedAt).toLocaleString('zh-CN', { hour12: false }) : '';
+      const name = escapeHTML(profile.name);
+      return `<div class="m3e-list-item profile-item" data-profile-id="${escapeHTML(profile.id)}">
+        <div class="item-copy">
+          <div class="item-title">${name}${active ? ' <span class="profile-current">当前</span>' : ''}</div>
+          <div class="item-desc">${escapeHTML(profileSummary(profile))}${stamp ? ' · 更新于 ' + escapeHTML(stamp) : ''}</div>
+        </div>
+        <div class="profile-actions">
+          <m3e-button variant="${active ? 'filled' : 'tonal'}" data-profile-action="apply">应用</m3e-button>
+          <m3e-button variant="outlined" data-profile-action="update">覆盖更新</m3e-button>
+          <m3e-icon-button variant="standard" data-profile-action="delete" aria-label="删除档案 ${name}">
+            <span class="ico sm" data-ico="trash"></span>
+          </m3e-icon-button>
+        </div>
+      </div>`;
+    }).join('');
+    hydrateIcons(list);
+  }
+
+  function saveProfileFromInput() {
+    const input = document.getElementById('profileNameInput');
+    const name = String(input.value || '').trim().slice(0, 40);
+    if (!name) {
+      showSnackbar('请先输入档案名称', 'alert');
+      input.focus();
+      return;
+    }
+    const now = new Date().toISOString();
+    const existing = state.profiles.find(profile => profile.name === name);
+    if (existing) {
+      existing.snapshot = currentProfileSnapshot();
+      existing.updatedAt = now;
+      state.activeProfile = existing.id;
+      showSnackbar(`已覆盖档案「${name}」`);
+    } else {
+      const id = `profile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      state.profiles.unshift({ id, name, createdAt: now, updatedAt: now, snapshot: currentProfileSnapshot() });
+      state.activeProfile = id;
+      showSnackbar(`已保存档案「${name}」`);
+    }
+    input.value = '';
+    renderProfiles();
+    markDirty(true);
+  }
+
+  async function applyProfileById(id) {
+    const profile = state.profiles.find(item => item.id === id);
+    if (!profile) return;
+    if (state.dirty && !await confirmAction(`应用档案「${profile.name}」会覆盖当前未保存的设置，继续吗？`)) return;
+    if (!applyProfileSnapshot(profile.snapshot)) {
+      showSnackbar('档案内容无法读取', 'alert');
+      return;
+    }
+    state.activeProfile = profile.id;
+    initRender();
+    markDirty(true);
+    showSnackbar(`已应用档案「${profile.name}」，保存配置后持久生效`);
+  }
+
+  async function updateProfileById(id) {
+    const profile = state.profiles.find(item => item.id === id);
+    if (!profile) return;
+    if (!await confirmAction(`用当前设置覆盖档案「${profile.name}」？`)) return;
+    profile.snapshot = currentProfileSnapshot();
+    profile.updatedAt = new Date().toISOString();
+    state.activeProfile = profile.id;
+    renderProfiles();
+    markDirty(true);
+    showSnackbar(`已更新档案「${profile.name}」`);
+  }
+
+  async function deleteProfileById(id) {
+    const profile = state.profiles.find(item => item.id === id);
+    if (!profile) return;
+    if (!await confirmAction(`删除档案「${profile.name}」？此操作不可撤销。`)) return;
+    state.profiles = state.profiles.filter(item => item.id !== id);
+    if (state.activeProfile === id) state.activeProfile = '';
+    renderProfiles();
+    markDirty(true);
+    showSnackbar(`已删除档案「${profile.name}」`);
+  }
+
+  async function applyBuiltinProfile(id) {
+    const profile = BUILTIN_PROFILES.find(item => item.id === id);
+    if (!profile) return;
+    if (state.dirty && !await confirmAction(`应用内置场景「${profile.title}」会覆盖当前未保存的设置，继续吗？`)) return;
+    profile.apply();
+    state.activeProfile = `builtin:${id}`;
+    initRender();
+    markDirty(true);
+    showSnackbar(`已应用「${profile.title}」场景，保存配置后持久生效`);
+  }
+
+  /* ── FastFlags diagnostics ──────────────────────────────────────────── */
+
+  function renderFlagDiagnostics() {
+    const el = document.getElementById('flagDiagnostics');
+    if (!el) return;
+    const flags = buildFlagsJson();
+    const yes = name => String(flags[name]).toLowerCase() === 'true';
+    const issues = [];
+    const activeRenderers = Object.entries(rendererFlags).filter(([, name]) => yes(name)).map(([label]) => label);
+    if (activeRenderers.length > 1) issues.push(`同时开启了 ${activeRenderers.length} 个渲染器偏好（${activeRenderers.join(' / ')}），客户端只会采用其中一个。`);
+    const activeLighting = Object.entries(lightingFlags).filter(([, name]) => yes(name)).map(([label]) => label);
+    if (activeLighting.length > 1) issues.push(`同时开启了 ${activeLighting.length} 个光照阶段（${activeLighting.join(' / ')}），请只保留一个。`);
+    if (yes(textureKeys[0]) !== (flags[textureKeys[1]] !== undefined)) issues.push('纹理质量覆盖开关与 DFIntTextureQualityOverride 不匹配，建议重新在引擎页选择纹理质量。');
+    if (flags[textureKeys[1]] !== undefined && !/^[0-3]$/.test(String(flags[textureKeys[1]]))) issues.push('DFIntTextureQualityOverride 的值应为 0–3。');
+    if (flags[msaaKey] !== undefined && !/^[124]$/.test(String(flags[msaaKey]))) issues.push('FIntDebugForceMSAASamples 只支持 1、2 或 4。');
+    if (flags.FIntFRMMaxGrassDistance !== undefined && !/^\d+$/.test(String(flags.FIntFRMMaxGrassDistance))) issues.push('FIntFRMMaxGrassDistance 应为非负整数。');
+    el.hidden = false;
+    if (!issues.length) {
+      el.className = 'status-banner is-ok';
+      el.innerHTML = '<strong>FastFlags 检查通过</strong><span>未发现渲染器、光照、纹理或 MSAA 冲突。</span>';
+    } else {
+      el.className = 'status-banner is-warning';
+      el.innerHTML = `<strong>发现 ${issues.length} 处可能冲突</strong><ul>${issues.map(issue => `<li>${escapeHTML(issue)}</li>`).join('')}</ul>`;
+    }
+  }
+
+  /* ── Command palette ────────────────────────────────────────────────── */
+
+  let paletteCommands = [];
+  let paletteMatches = [];
+  let paletteIndex = 0;
+
+  function buildCommands() {
+    const commands = [];
+    for (const [page, title] of Object.entries(PAGE_TITLES)) {
+      commands.push({
+        id: `page:${page}`, group: '页面', title, desc: `跳转到「${title}」`,
+        icon: PAGE_ICONS[page] || 'dashboard', run: () => switchPage(page)
+      });
+    }
+    commands.push(
+      { id: 'action:save', group: '操作', title: '保存配置', desc: '写入当前全部设置', icon: 'checkCircle', hint: 'Ctrl+S', run: () => runOperation('saveConfig', getConfig()) },
+      { id: 'action:saveLaunch', group: '操作', title: '保存并启动 Roblox', desc: '保存设置后启动 Player', icon: 'play', run: () => triggerLaunch('player') },
+      { id: 'action:launch', group: '操作', title: '启动 Roblox Player', desc: '使用当前配置启动', icon: 'gamepad', run: () => triggerLaunch('player') },
+      { id: 'action:studio', group: '操作', title: '启动 Roblox Studio', desc: '打开 Studio', icon: 'wrench', run: () => triggerLaunch('studio') },
+      { id: 'action:theme', group: '操作', title: state.theme.scheme === 'light' ? '切换到深色模式' : '切换到浅色模式', desc: '快速切换明暗', icon: state.theme.scheme === 'light' ? 'moon' : 'sun', run: () => { state.theme.scheme = state.theme.scheme === 'light' ? 'dark' : 'light'; applyTheme(); markDirty(true); } },
+      { id: 'action:json', group: '操作', title: '编辑 FastFlags JSON', desc: '打开 JSON 编辑器', icon: 'code', run: openJsonModal },
+      { id: 'action:update', group: '操作', title: '检查 Player 更新', desc: `当前渠道：${state.deployment.channel}`, icon: 'cloud', run: () => runOperation('checkUpdate', state.deployment.channel) }
+    );
+    for (const profile of BUILTIN_PROFILES) {
+      commands.push({ id: `builtin:${profile.id}`, group: '场景', title: `应用内置场景：${profile.title}`, desc: '引擎、集成与录制策略', icon: 'layers', run: () => applyBuiltinProfile(profile.id) });
+    }
+    for (const profile of state.profiles) {
+      commands.push({ id: `profile:${profile.id}`, group: '档案', title: `应用档案：${profile.name}`, desc: profileSummary(profile), icon: 'bookmark', run: () => applyProfileById(profile.id) });
+    }
+    return commands;
+  }
+
+  function renderCommandList(query) {
+    const list = document.getElementById('commandList');
+    if (!list) return;
+    const needle = String(query || '').trim().toLowerCase();
+    paletteMatches = paletteCommands.filter(command => !needle || `${command.title} ${command.desc || ''} ${command.group}`.toLowerCase().includes(needle));
+    if (!paletteMatches.length) {
+      paletteIndex = -1;
+      list.innerHTML = '<div class="command-empty">没有匹配的命令</div>';
+      return;
+    }
+    if (paletteIndex < 0 || paletteIndex >= paletteMatches.length) paletteIndex = 0;
+    list.innerHTML = paletteMatches.map((command, index) => `<button type="button" class="command-item${index === paletteIndex ? ' active' : ''}" role="option" aria-selected="${index === paletteIndex}" data-command-index="${index}">
+      <span class="command-ico"><span class="ico sm" data-ico="${command.icon || 'command'}"></span></span>
+      <span class="command-copy">
+        <span class="command-title">${escapeHTML(command.title)}</span>
+        ${command.desc ? `<span class="command-desc">${escapeHTML(command.desc)}</span>` : ''}
+      </span>
+      ${command.hint ? `<span class="command-hint">${escapeHTML(command.hint)}</span>` : ''}
+    </button>`).join('');
+    hydrateIcons(list);
+  }
+
+  function runPaletteCommand(index) {
+    const command = paletteMatches[index];
+    if (!command) return;
+    const dialog = document.getElementById('commandPalette');
+    if (dialog.open) dialog.close();
+    try {
+      const result = command.run();
+      if (result && typeof result.catch === 'function') result.catch(error => showSnackbar(String(error?.message || error), 'alert'));
+    } catch (error) {
+      showSnackbar(String(error?.message || error), 'alert');
+    }
+  }
+
+  function openCommandPalette() {
+    const dialog = document.getElementById('commandPalette');
+    if (!dialog || dialog.open || splash.active) return;
+    paletteCommands = buildCommands();
+    paletteIndex = 0;
+    const input = document.getElementById('commandInput');
+    input.value = '';
+    renderCommandList('');
+    dialog.showModal();
+    requestAnimationFrame(() => input.focus());
+  }
+
+  function bindCommandPalette() {
+    const dialog = document.getElementById('commandPalette');
+    const input = document.getElementById('commandInput');
+    const list = document.getElementById('commandList');
+    document.getElementById('commandPaletteBtn').addEventListener('click', openCommandPalette);
+    input.addEventListener('input', () => {
+      paletteIndex = 0;
+      renderCommandList(input.value);
+    });
+    input.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!paletteMatches.length) return;
+        paletteIndex = (paletteIndex + (event.key === 'ArrowDown' ? 1 : -1) + paletteMatches.length) % paletteMatches.length;
+        renderCommandList(input.value);
+        list.querySelector('.command-item.active')?.scrollIntoView({ block: 'nearest' });
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        runPaletteCommand(paletteIndex);
+      }
+    });
+    list.addEventListener('click', event => {
+      const item = event.target.closest('[data-command-index]');
+      if (item) runPaletteCommand(Number(item.dataset.commandIndex));
+    });
+    list.addEventListener('mouseover', event => {
+      const item = event.target.closest('[data-command-index]');
+      if (!item) return;
+      const index = Number(item.dataset.commandIndex);
+      if (index !== paletteIndex) {
+        paletteIndex = index;
+        renderCommandList(input.value);
+      }
+    });
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = event => {
+        const rect = dialog.getBoundingClientRect();
+        return event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom);
+      };
+      let pressedOutside = false;
+      dialog.addEventListener('pointerdown', event => { pressedOutside = outside(event); });
+      dialog.addEventListener('pointerup', event => { if (pressedOutside && outside(event)) dialog.close(); });
+    }
   }
 
   function parsePlaceInput(raw) {
@@ -733,7 +1125,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   function savePinnedPlaces() {
-    try { localStorage.setItem('flowstrap_pinned_places_v1', JSON.stringify(state.pinnedPlaces)); } catch (_) {}
+    try { localStorage.setItem('vstarstrap_pinned_places_v1', JSON.stringify(state.pinnedPlaces)); } catch (_) {}
   }
 
   function renderPinnedPlaces() {
@@ -875,7 +1267,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       const pill = document.getElementById('topChannelText');
       pill.textContent = `${state.deployment.channel} · ${status}`;
       pill.title = pill.textContent;
-      document.getElementById('heroTitle').textContent = updatingPlayer ? '正在更新 Player' : launching ? '正在启动' : activityLabel ? '正在游玩' : clientStatus.studioRunning ? 'Roblox Studio 运行中' : clientStatus.playerRunning ? 'Roblox 正在运行' : state.desktopReady ? 'Flowstrap 已就绪' : 'Flowstrap';
+      document.getElementById('heroTitle').textContent = updatingPlayer ? '正在更新 Player' : launching ? '正在启动' : activityLabel ? '正在游玩' : clientStatus.studioRunning ? 'Roblox Studio 运行中' : clientStatus.playerRunning ? 'Roblox 正在运行' : state.desktopReady ? 'VStarStrap 已就绪' : 'VStarStrap';
     }
     document.querySelector('#splashPreviewBox .launch-sub').textContent = `更新渠道 · ${state.deployment.channel}`;
     renderDeploymentStatus();
@@ -992,6 +1384,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('flagSummary').textContent = state.desktopReady
       ? `Player 与 Studio 都会尝试写入 ${state.fastFlags.length} 项格式有效的设置。名单外或已失效的项目可能被 Roblox 忽略。`
       : `当前已配置 ${state.fastFlags.length} 项 FastFlags；「官方允许列表内」标签表示该项受 Roblox Player 允许列表支持。`;
+    renderFlagDiagnostics();
 
     const q = state.ffSearch.trim().toLowerCase();
     const cat = state.ffCategory;
@@ -1328,7 +1721,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     if (success) {
       showSnackbar(message, 'checkCircle');
       void tauri.call('scan_cache').then(items => {
-        if (items) window.FlowstrapAPI.setCacheItems(items);
+        if (items) window.VStarStrapAPI.setCacheItems(items);
       }).catch(() => {});
     }
   }
@@ -1345,7 +1738,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const sub = demo ? '未启动客户端' : started ? warnings.join('；') || '已检测到客户端进程' : error || '未能启动客户端';
     splash.finish({ success: started, cancelled, title, sub });
     if (started && !demo && isTauri) void tauri.call('scan_cache').then(items => {
-      if (items) window.FlowstrapAPI.setCacheItems(items);
+      if (items) window.VStarStrapAPI.setCacheItems(items);
     }).catch(() => {});
   }
 
@@ -1384,7 +1777,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const opening = splash.begin(mode);
     splash.progress({
       pct: 2, title: '正在准备启动', sub: '正在检查本地客户端与启动设置',
-      logLine: `[Flowstrap] launch ${mode} · ${state.deployment.channel}`
+      logLine: `[VStarStrap] launch ${mode} · ${state.deployment.channel}`
     });
     await opening;
     if (cancelRequested) return finishLaunch({ mode, error: '启动流程已取消' });
@@ -1408,6 +1801,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   function getConfig() {
     return {
       theme: clone(state.theme),
+      contrast: state.contrast || 'standard',
       integrations: clone(state.integrations),
       overlay: clone(state.overlay),
       customApps: clone(state.customApps),
@@ -1418,7 +1812,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       font: state.font,
       customFont: clone(state.customFont),
       fontScope: state.fontScope,
-      deployment: clone(state.deployment)
+      deployment: clone(state.deployment),
+      profiles: clone(state.profiles),
+      activeProfile: state.activeProfile || ''
     };
   }
 
@@ -1511,7 +1907,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   async function checkAppUpdate(silent = false) {
     if (appUpdateBusy || !appRestart.hidden) return;
     if (!isTauri || !state.desktopReady) {
-      if (!silent) showSnackbar('请在 Flowstrap 桌面版中检查更新', 'alert');
+      if (!silent) showSnackbar('请在 VStarStrap 桌面版中检查更新', 'alert');
       return;
     }
     clearTimeout(retryTimer);
@@ -1522,13 +1918,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       const { release, staged, managed } = await tauri.call('check_app_update');
       appPill.textContent = `v${release.currentVersion}`;
       if (staged) {
-        appStatus.textContent = `v${release.latestVersion} 已就绪，退出 Flowstrap 时自动安装。`;
+        appStatus.textContent = `v${release.latestVersion} 已就绪，退出 VStarStrap 时自动安装。`;
         appCheck.hidden = true;
         appRestart.hidden = false;
         if (!launching) showSnackbar(appStatus.textContent, 'checkCircle');
       } else if (!release.updateAvailable) {
         appStatus.textContent = '已是最新版本。下次打开时自动检查。';
-        if (!silent) showSnackbar('Flowstrap 已是最新版本', 'checkCircle');
+        if (!silent) showSnackbar('VStarStrap 已是最新版本', 'checkCircle');
         retryDelay = 60_000;
       } else if (!managed) {
         appStatus.textContent = `发现 v${release.latestVersion}。当前副本未登记安装，不会自动替换。`;
@@ -1588,6 +1984,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (!splash.active) void runOperation('saveConfig', getConfig());
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openCommandPalette();
       }
     });
 
@@ -1865,7 +2264,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       btn.addEventListener('change', () => {
         if (!btn.checked) return;
         state.contrast = btn.dataset.contrast;
-        try { localStorage.setItem('flowstrap_contrast_v1', state.contrast); } catch (_) {}
+        try { localStorage.setItem('vstarstrap_contrast_v1', state.contrast); } catch (_) {}
         applyTheme();
       });
     });
@@ -1933,7 +2332,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('exportFullConfigBtn').addEventListener('click', () => {
       const backup = getConfig();
       backup.customApps = []; // Never export machine-specific local exe paths
-      downloadJsonFile('flowstrap-backup.json', backup);
+      downloadJsonFile('vstarstrap-backup.json', backup);
       showSnackbar('已导出完整配置备份');
     });
     document.getElementById('importFullConfigBtn').addEventListener('click', () => fullConfigFileInput.click());
@@ -1946,20 +2345,30 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('备份文件格式无效');
         const next = hydrateState({
           theme: parsed.theme,
+          contrast: parsed.contrast,
+          integrations: parsed.integrations,
+          overlay: parsed.overlay,
           engine: parsed.engine,
           fastFlags: parsed.fastFlags,
           font: parsed.font,
           fontScope: parsed.fontScope,
           customFont: parsed.customFont,
-          deployment: parsed.deployment
+          deployment: parsed.deployment,
+          profiles: parsed.profiles,
+          activeProfile: parsed.activeProfile
         });
         state.theme = next.theme;
+        state.contrast = next.contrast;
+        state.integrations = next.integrations;
+        state.overlay = next.overlay;
         state.engine = next.engine;
         state.fastFlags = next.fastFlags;
         state.font = next.font;
         state.fontScope = next.fontScope;
         state.customFont = next.customFont;
         state.deployment = next.deployment;
+        state.profiles = next.profiles;
+        state.activeProfile = next.activeProfile;
         clearUpdateInfo();
         initRender();
         markDirty(true);
@@ -2041,6 +2450,55 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         hint.textContent = error instanceof SyntaxError ? `JSON 语法无效，请检查括号、引号和逗号。${error.message}` : String(error.message || error);
       }
     });
+
+    // Scene profiles
+    document.getElementById('saveProfileBtn').addEventListener('click', saveProfileFromInput);
+    document.getElementById('profileNameInput').addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        saveProfileFromInput();
+      }
+    });
+    document.getElementById('profileList').addEventListener('click', event => {
+      const action = event.target.closest('[data-profile-action]');
+      const item = event.target.closest('.profile-item');
+      if (!action || !item) return;
+      const id = item.dataset.profileId;
+      if (action.dataset.profileAction === 'apply') void applyProfileById(id);
+      else if (action.dataset.profileAction === 'update') void updateProfileById(id);
+      else if (action.dataset.profileAction === 'delete') void deleteProfileById(id);
+    });
+    document.getElementById('builtinProfileGrid').addEventListener('click', event => {
+      const tile = event.target.closest('[data-builtin-profile]');
+      if (tile) void applyBuiltinProfile(tile.dataset.builtinProfile);
+    });
+
+    // Command palette
+    bindCommandPalette();
+
+    // About page
+    bindAboutPage();
+  }
+
+  function openExternalUrl(url) {
+    if (isTauri) {
+      return invoke('open_url', { url }).catch(error => showSnackbar(String(error), 'alert'));
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return undefined;
+  }
+
+  function bindAboutPage() {
+    const versionEl = document.getElementById('aboutVersion');
+    if (versionEl) versionEl.textContent = `版本 ${appVersion}`;
+    const links = {
+      aboutOriginalRepoBtn: 'https://github.com/Flowstrap/Flowstrap',
+      aboutLicenseBtn: 'https://www.gnu.org/licenses/gpl-3.0.html',
+      aboutRepoBtn: 'https://github.com/IFIAnder/VStarStrap'
+    };
+    for (const [id, url] of Object.entries(links)) {
+      document.getElementById(id)?.addEventListener('click', () => { void openExternalUrl(url); });
+    }
   }
 
   function initRender() {
@@ -2055,12 +2513,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     renderMods();
     void gameFonts.render();
     renderCacheItems();
+    renderProfiles();
     updateKPIs();
     switchPage(state.activePage);
   }
 
   /* Expose clean API for Tauri / Electron / Custom Backend */
-  window.FlowstrapAPI = {
+  window.VStarStrapAPI = {
     getConfig,
     on(event, fn) {
       const map = {

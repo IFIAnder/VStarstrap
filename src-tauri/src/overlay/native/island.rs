@@ -282,7 +282,7 @@ fn present(app: &AppHandle, id: usize, player: Player, notice: Option<Notice>, h
             if window
                 .emit_to(
                     LABEL,
-                    "flowstrap:island",
+                    "vstarstrap:island",
                     json!({"theme":theme, "notice":notice, "fromBottom":anchor.y > 50}),
                 )
                 .is_err()

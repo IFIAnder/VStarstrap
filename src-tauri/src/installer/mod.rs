@@ -116,7 +116,7 @@ pub(super) fn managed_launcher() -> Result<bool, String> {
     let exe = std::env::current_exe().map_err(crate::io_error)?;
     crate::guard_path(&exe)?;
     Ok(registry::installed_path(HKCU)?.is_some_and(|dir| {
-        dir.join("flowstrap.exe")
+        dir.join("vstarstrap.exe")
             .as_os_str()
             .eq_ignore_ascii_case(exe.as_os_str())
     }))
@@ -143,8 +143,8 @@ impl Setup {
         {
             return Err("已安装版本发生变化，已跳过更新".into());
         }
-        if !crate::activity::running("flowstrap.exe")?.is_empty() {
-            return Err("请先退出正在运行的 Flowstrap，再重试".into());
+        if !crate::activity::running("vstarstrap.exe")?.is_empty() {
+            return Err("请先退出正在运行的 VStarStrap，再重试".into());
         }
         let dir = self.apply(HKCU, request, job, send)?;
         shell::notify_associations();
@@ -188,12 +188,12 @@ fn installer_cancel(job: State<'_, Job>) -> bool {
 }
 
 fn launch(dir: &Path) -> Result<(), String> {
-    let exe = dir.join("flowstrap.exe");
+    let exe = dir.join("vstarstrap.exe");
     crate::guard_path(&exe)?;
     Command::new(exe)
         .current_dir(dir)
         .spawn()
-        .map_err(|e| format!("无法启动 Flowstrap：{e}"))?;
+        .map_err(|e| format!("无法启动 VStarStrap：{e}"))?;
     Ok(())
 }
 
@@ -306,7 +306,7 @@ pub(super) fn run(mut context: tauri::Context<tauri::Wry>, uninstall_only: bool)
                 // The verified launcher package is already the chosen release.
                 // Let the old process release its executable; never kill it.
                 for _ in 0..100 {
-                    if crate::activity::running("flowstrap.exe")?.is_empty() {
+                    if crate::activity::running("vstarstrap.exe")?.is_empty() {
                         break;
                     }
                     std::thread::sleep(std::time::Duration::from_millis(150));
@@ -362,10 +362,10 @@ pub(super) fn run(mut context: tauri::Context<tauri::Wry>, uninstall_only: bool)
     let setup = setup.unwrap_or_else(|error| shell::fatal(&error));
     context.set_default_window_icon(Some(tauri::include_image!("icons/installer.png")));
     let config = context.config_mut();
-    config.identifier = "com.flowstrap.installer".into();
+    config.identifier = "com.vstarstrap.installer".into();
     let window = &mut config.app.windows[0];
     window.label = "installer".into();
-    window.title = "Flowstrap 安装程序".into();
+    window.title = "VStarStrap 安装程序".into();
     window.url = tauri::WebviewUrl::App("installer/index.html".into());
     window.width = 950.;
     window.height = 620.;

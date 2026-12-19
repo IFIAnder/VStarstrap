@@ -1,7 +1,7 @@
 import './icons.js';
 import { duration } from './overlay-controls.js';
 
-const media = '视频 / Flowstrap';
+const media = '视频 / VStarStrap';
 
 // Only icon keys and labels from this table become markup. Player metadata is text.
 function describe(notice) {
@@ -31,11 +31,11 @@ function describe(notice) {
   }
 }
 
-export function createFlowstrapIsland(el) {
-  const icon = el.querySelector('.fs-island-icon-slot');
-  const title = el.querySelector('.fs-island-title');
-  const sub = el.querySelector('.fs-island-sub');
-  const right = el.querySelector('.fs-island-right');
+export function createVStarStrapIsland(el) {
+  const icon = el.querySelector('.vs-island-icon-slot');
+  const title = el.querySelector('.vs-island-title');
+  const sub = el.querySelector('.vs-island-sub');
+  const right = el.querySelector('.vs-island-right');
   const announcement = document.querySelector('.announcement');
 
   // The packaged M3E theme owns the actual curves and durations. When motion is
@@ -51,7 +51,7 @@ export function createFlowstrapIsland(el) {
     el.dataset.type = notice.type;
     el.toggleAttribute('data-bottom', fromBottom);
     el.toggleAttribute('data-alert', !!info.alert);
-    icon.innerHTML = info.icon ? window.FlowstrapIcons.svg(info.icon) : '';
+    icon.innerHTML = info.icon ? window.VStarStrapIcons.svg(info.icon) : '';
     title.textContent = info.title;
     sub.textContent = info.sub || '';
     right.replaceChildren();

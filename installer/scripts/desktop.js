@@ -11,7 +11,7 @@ import './icons.js';
 import './monet.js';
 import './installer.js';
 
-const api = window.FlowstrapInstallerAPI;
+const api = window.VStarStrapInstallerAPI;
 const message = error => String(error?.message || error);
 
 async function connect() {
@@ -28,7 +28,7 @@ async function connect() {
   api.on('browseDirectory', async event => {
     event.preventDefault();
     try {
-      const path = await open({ directory: true, multiple: false, title: '选择 Flowstrap 安装目录' });
+      const path = await open({ directory: true, multiple: false, title: '选择 VStarStrap 安装目录' });
       if (path) api.setInstallPath(path);
     } catch (error) { api.toast(message(error)); }
   });
