@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "VStarStrap",
+  "productName": "VStarstrap",
   "version": "0.1.5-alpha",
   "identifier": "com.vstarstrap.launcher",
   "build": {
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "VStarStrap",
+        "title": "VStarstrap",
         "width": 1280,
         "height": 820,
         "minWidth": 960,
@@ -53,7 +53,7 @@
     ],
     "category": "Utility",
     "shortDescription": "A local Roblox bootstrapper and configuration manager",
-    "longDescription": "VStarStrap manages Roblox client startup, settings, FastFlags, mods, and local caches.",
-    "copyright": "VStarStrap contributors"
+    "longDescription": "VStarstrap manages Roblox client startup, settings, FastFlags, mods, and local caches.",
+    "copyright": "VStarstrap contributors"
   }
 }

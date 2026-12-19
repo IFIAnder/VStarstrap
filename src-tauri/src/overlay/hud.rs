@@ -182,7 +182,7 @@ impl Hud {
             let class = WNDCLASSW {
                 lpfnWndProc: Some(DefWindowProcW),
                 hInstance: GetModuleHandleW(null()),
-                lpszClassName: w!("VStarStrapStatus"),
+                lpszClassName: w!("VStarstrapStatus"),
                 ..Default::default()
             };
             RegisterClassW(&class);

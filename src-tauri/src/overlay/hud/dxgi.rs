@@ -146,7 +146,7 @@ impl PresentTrace {
     }
 
     pub fn start(pid: u32) -> Option<Self> {
-        let mut name: Vec<_> = format!("VStarStrap.Present.{}", std::process::id())
+        let mut name: Vec<_> = format!("VStarstrap.Present.{}", std::process::id())
             .encode_utf16()
             .chain([0])
             .collect();

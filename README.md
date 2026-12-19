@@ -2,10 +2,10 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/brand/vstarstrap-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="public/brand/vstarstrap-light.svg" />
-    <img src="public/brand/vstarstrap-dark.svg" alt="VStarStrap Logo" width="104" height="104" />
+    <img src="public/brand/vstarstrap-dark.svg" alt="VStarstrap Logo" width="104" height="104" />
   </picture>
 
-  <h1>VStarStrap</h1>
+  <h1>VStarstrap</h1>
 
   <p>Windows 下的 Material 3 Expressive 风格 Roblox 启动器 · Tauri 2</p>
 
@@ -28,7 +28,7 @@
 > [!NOTE]
 > 这个启动器纯属个人审美的产物，当初做它只是想要一款 Material 3 Expressive 风格的 Roblox 启动器。随缘更新，不保证稳定，大部分功能可能长期都处于实验性状态。
 >
-> 有想要的新功能可以去 [Discussions](https://github.com/IFIAnder/VStarStrap/discussions) 聊聊（看到合适的会收进来），也欢迎直接提 [Issue](https://github.com/IFIAnder/VStarStrap/issues) 或 [PR](https://github.com/IFIAnder/VStarStrap/pulls)。
+> 有想要的新功能可以去 [Discussions](https://github.com/IFIAnder/VStarstrap/discussions) 聊聊（看到合适的会收进来），也欢迎直接提 [Issue](https://github.com/IFIAnder/VStarstrap/issues) 或 [PR](https://github.com/IFIAnder/VStarstrap/pulls)。
 
 ## 主要功能
 
@@ -66,11 +66,11 @@ npm run tauri:build  # 打包 NSIS 安装包
 
 ## 来源与致谢
 
-本项目基于 [Flowstrap](https://github.com/Flowstrap/Flowstrap) 修改而来（修改版，非官方），更名为 VStarStrap，并调整了默认配色、补充了场景档案、命令面板与 FastFlags 诊断等扩展功能。原始项目版权归 Flowstrap 贡献者所有。
+本项目基于 [Flowstrap](https://github.com/Flowstrap/Flowstrap) 修改而来（修改版，非官方），更名为 VStarstrap，并调整了默认配色、补充了场景档案、命令面板与 FastFlags 诊断等扩展功能。原始项目版权归 Flowstrap 贡献者所有。
 
 ## 许可
 
-VStarStrap 与 Flowstrap 一样遵循 **GNU General Public License v3.0 (GPLv3)**，完整条款见 [LICENSE](LICENSE)。你可以自由使用、修改与再分发本项目，但分发衍生作品时须同样以 GPLv3 开源并提供完整源代码。
+VStarstrap 与 Flowstrap 一样遵循 **GNU General Public License v3.0 (GPLv3)**，完整条款见 [LICENSE](LICENSE)。你可以自由使用、修改与再分发本项目，但分发衍生作品时须同样以 GPLv3 开源并提供完整源代码。
 
 - `src-tauri/rb-linker-rs` 遵循 **PolyForm Noncommercial 1.0.0**（[LICENSE](src-tauri/rb-linker-rs/LICENSE)）— `Copyright (c) 2026 RB-Linker contributors`。
 - `public/fonts/` 内置字体（Inter / Noto Sans SC / JetBrains Mono）遵循各自目录中的 SIL OFL 授权。

@@ -1,4 +1,4 @@
-window.VStarStrapIcons = (function () {
+window.VStarstrapIcons = (function () {
   const PATHS = {
     play: '<polygon points="6 3 20 12 6 21 6 3" fill="currentColor" stroke="none"/>',
     chevronDown: '<path d="m6 9 6 6 6-6"/>',

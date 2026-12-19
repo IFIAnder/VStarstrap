@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default VStarStrap desktop permissions",
+  "description": "Default VStarstrap desktop permissions",
   "windows": ["main"],
   "permissions": [
     "core:default",

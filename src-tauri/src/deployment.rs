@@ -136,7 +136,7 @@ pub fn list_history(
         .https_only(true)
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(20))
-        .user_agent("VStarStrap/0.1")
+        .user_agent("VStarstrap/0.1")
         .build()
         .map_err(|e| e.to_string())?;
     let mut last_err = String::new();
@@ -160,7 +160,7 @@ pub fn list_history(
 
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder().https_only(true).connect_timeout(Duration::from_secs(8))
-        .read_timeout(Duration::from_secs(25)).timeout(Duration::from_secs(300)).user_agent("VStarStrap/0.1")
+        .read_timeout(Duration::from_secs(25)).timeout(Duration::from_secs(300)).user_agent("VStarstrap/0.1")
         .build().map_err(|e|e.to_string())
 }
 

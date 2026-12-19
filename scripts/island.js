@@ -3,14 +3,14 @@ import '@m3e/web/theme';
 import './monet.js';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { createVStarStrapIsland } from './vstarstrap-island.js';
+import { createVStarstrapIsland } from './vstarstrap-island.js';
 import { applyOverlayTheme } from './overlay-controls.js';
 
 // Rust owns the FIFO. One acknowledgement per actual event, after the final
 // exit frame. No demo cycle, fabricated names, shortcut or implicit first toast.
 async function init() {
   const theme = document.getElementById('appTheme');
-  const island = createVStarStrapIsland(document.getElementById('island'));
+  const island = createVStarstrapIsland(document.getElementById('island'));
   const signal = signal => invoke('island_signal', { signal });
   await listen('vstarstrap:overlay-theme', ({ payload }) => applyOverlayTheme(payload));
   await listen('vstarstrap:island', async ({ payload }) => {

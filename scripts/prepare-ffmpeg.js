@@ -96,7 +96,7 @@ async function downloadFile(url, destPath) {
   console.log(`[vstarstrap] 正在下载 FFmpeg LGPL 构建包：${url}`);
   const resp = await fetch(url, {
     redirect: "follow",
-    headers: { "User-Agent": "VStarStrap-Build/1.0" },
+    headers: { "User-Agent": "VStarstrap-Build/1.0" },
   });
   if (!resp.ok) {
     throw new Error(`下载 FFmpeg 失败：HTTP ${resp.status} ${resp.statusText}`);

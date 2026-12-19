@@ -1,4 +1,4 @@
-window.VStarStrapMonet = (function () {
+window.VStarstrapMonet = (function () {
   function hexToHsl(hex) {
     let h = String(hex || '#C9B6F2').replace('#', '').trim();
     if (h.length === 3) h = h.split('').map(c => c + c).join('');

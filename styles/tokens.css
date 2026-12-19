@@ -23,7 +23,7 @@
   --shape-xxl: 48px;
   --shape-full: 9999px;
 
-  /* Pre-hydration fallback palette — VStarStrap lavender (seed #C9B6F2, vibrant) */
+  /* Pre-hydration fallback palette — VStarstrap lavender (seed #C9B6F2, vibrant) */
   --sys-surface: #170529;
   --sys-surface-container-lowest: #0e0419;
   --sys-surface-container-low: #1d0831;

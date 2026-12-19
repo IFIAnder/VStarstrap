@@ -2,7 +2,7 @@ import { Image as TauriImage } from '@tauri-apps/api/image';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import markSvg from '../src-tauri/vstarstrap.svg?raw';
 
-window.VStarStrapMonet = (function () {
+window.VStarstrapMonet = (function () {
   function hexToHsl(hex) {
     let h = String(hex || '#C9B6F2').replace('#', '').trim();
     if (h.length === 3) h = h.split('').map(c => c + c).join('');

@@ -1,4 +1,4 @@
-const repository = 'IFIAnder/VStarStrap';
+const repository = 'IFIAnder/VStarstrap';
 const source = `https://api.github.com/repos/${repository}/releases`;
 const github = `https://github.com/${repository}/releases`;
 
@@ -13,7 +13,7 @@ export function selectRelease(release, preview = false) {
   }
   const info = { tag, published, page: `${github}/tag/${tag}` };
   const asset = assets.find(a => a?.state === 'uploaded' && a.size > 0 && Number.isSafeInteger(a.size) &&
-    /^VStarStrap_[0-9][\w.+-]*_x64-setup\.exe$/i.test(a.name) &&
+    /^VStarstrap_[0-9][\w.+-]*_x64-setup\.exe$/i.test(a.name) &&
     a.browser_download_url === `${github}/download/${tag}/${a.name}`);
   if (!asset) return { status: 'missing', ...info };
   return {
@@ -37,7 +37,7 @@ function selectPreview(releases) {
 
 async function readChannel(preview) {
   const result = await fetch(source + (preview ? '?per_page=20' : '/latest'), {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'VStarStrap-website' },
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'VStarstrap-website' },
     signal: AbortSignal.timeout(6500), redirect: 'error',
   });
   if (!preview && result.status === 404) return { status: 'unpublished' };

@@ -1,7 +1,7 @@
 import './icons.js';
 import { duration } from './overlay-controls.js';
 
-const media = '视频 / VStarStrap';
+const media = '视频 / VStarstrap';
 
 // Only icon keys and labels from this table become markup. Player metadata is text.
 function describe(notice) {
@@ -31,7 +31,7 @@ function describe(notice) {
   }
 }
 
-export function createVStarStrapIsland(el) {
+export function createVStarstrapIsland(el) {
   const icon = el.querySelector('.vs-island-icon-slot');
   const title = el.querySelector('.vs-island-title');
   const sub = el.querySelector('.vs-island-sub');
@@ -51,7 +51,7 @@ export function createVStarStrapIsland(el) {
     el.dataset.type = notice.type;
     el.toggleAttribute('data-bottom', fromBottom);
     el.toggleAttribute('data-alert', !!info.alert);
-    icon.innerHTML = info.icon ? window.VStarStrapIcons.svg(info.icon) : '';
+    icon.innerHTML = info.icon ? window.VStarstrapIcons.svg(info.icon) : '';
     title.textContent = info.title;
     sub.textContent = info.sub || '';
     right.replaceChildren();

@@ -28,7 +28,7 @@
       <use href="#vstar-band" transform="rotate(180)"/>
     </clipPath>
 
-    <!-- Subtle tonal liquid current crest echoing the S-wave flow (pure monochrome VStarStrap lavender) -->
+    <!-- Subtle tonal liquid current crest echoing the S-wave flow (pure monochrome VStarstrap lavender) -->
     <path id="vstar-crest" d="
       M -148 -68
       C -104 -68 -86 -108 -34 -108
@@ -59,7 +59,7 @@
       <use href="#vstar-crest" fill="var(--vstar-upper-wave, #9b7be0)"/>
     </g>
 
-    <!-- Lower Flow Band (180deg interlocked VStarStrap lavender + mirrored undertow current) -->
+    <!-- Lower Flow Band (180deg interlocked VStarstrap lavender + mirrored undertow current) -->
     <g clip-path="url(#lower-clip)">
       <rect x="-150" y="-150" width="300" height="300" fill="var(--vstar-lower, #e7d9ff)"/>
       <use href="#vstar-crest" transform="rotate(180)" fill="var(--vstar-lower-wave, #d2bdfc)"/>

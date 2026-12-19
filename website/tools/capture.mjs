@@ -92,7 +92,7 @@ async function capture(seed,mode) {
   await page.setViewportSize({width:940,height:606});
   await page.goto(base+'installer/');
   await page.waitForSelector('.page-scroll:not([inert])');
-  await page.evaluate(({seed,mode})=>window.VStarStrapInstallerAPI.setTheme({seed,scheme:mode,variant:'vibrant'}),{seed,mode});
+  await page.evaluate(({seed,mode})=>window.VStarstrapInstallerAPI.setTheme({seed,scheme:mode,variant:'vibrant'}),{seed,mode});
   const installer=await take('installer',page.locator('.installer-shell'),1600);
   await page.setViewportSize({width:412,height:790});
   await page.goto(base+'overlay.html');
@@ -100,7 +100,7 @@ async function capture(seed,mode) {
   await page.evaluate(({mode,seed})=>{
     const $=id=>document.getElementById(id);
     $('appTheme').setAttribute('scheme',mode); $('appTheme').setAttribute('color',seed);
-    window.VStarStrapMonet.apply(seed,mode,'vibrant',false);
+    window.VStarstrapMonet.apply(seed,mode,'vibrant',false);
     // Anonymous demonstration state; no running game, microphone or account.
     $('experience').textContent='Roblox Player'; $('region').textContent='公开服务器'; $('roomActions').hidden=false;
     for (const key of ['copy','rejoin','save','record','rpc','volume','mute']) $(key).disabled=false;

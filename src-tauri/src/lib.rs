@@ -498,7 +498,7 @@ fn open_url(url: String) -> Result<(), String> {
     const ALLOWED: [&str; 3] = [
         "https://github.com/Flowstrap/Flowstrap",
         "https://www.gnu.org/licenses/gpl-3.0.html",
-        "https://github.com/IFIAnder/VStarStrap",
+        "https://github.com/IFIAnder/VStarstrap",
     ];
     if !ALLOWED.contains(&url.as_str()) {
         return Err("不支持的链接".into());
@@ -562,7 +562,7 @@ fn apply_pending_update(app: &AppHandle, restart: bool) -> Result<(), String> {
     #[cfg(windows)] {
         if !installer::managed_launcher()? { return Err("安装目录已变更，请重新检查更新".into()); }
         if activity::running("vstarstrap.exe")?.iter().any(|id| *id != std::process::id()) {
-            return Err("请先关闭其他 VStarStrap 窗口".into());
+            return Err("请先关闭其他 VStarstrap 窗口".into());
         }
         if restart && (overlay::capture_busy(app) || !activity::running(Target::Player.exe())?.is_empty()
             || !activity::running(Target::Studio.exe())?.is_empty()) {
@@ -666,14 +666,14 @@ pub fn run() {
             handlers(invoke)
         })
         .build(context)
-        .expect("error while building VStarStrap")
+        .expect("error while building VStarstrap")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 #[cfg(windows)]
                 overlay::stop_trace();
                 // Only a real exit, never an intercepted close, preview or minimize.
                 if let Err(error) = apply_pending_update(app, false) {
-                    eprintln!("VStarStrap 退出时未能更新：{error}");
+                    eprintln!("VStarstrap 退出时未能更新：{error}");
                 }
             }
         });
@@ -897,7 +897,7 @@ fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_config_dir()
-        .map_err(|e| format!("无法定位 VStarStrap 配置目录: {e}"))?;
+        .map_err(|e| format!("无法定位 VStarstrap 配置目录: {e}"))?;
     guard_path(&dir.join("config.json"))?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("config.json"))
@@ -907,7 +907,7 @@ fn mods_root(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_local_data_dir()
-        .map_err(|e| format!("无法定位 VStarStrap 数据目录: {e}"))?
+        .map_err(|e| format!("无法定位 VStarstrap 数据目录: {e}"))?
         .join("mods");
     guard_path(&dir)?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -1036,7 +1036,7 @@ fn cache_candidates(app:&AppHandle)->Vec<(String,PathBuf)>{
     if let Some(root)=roblox_root(){
         for (name,dir) in [("Roblox 日志","logs"),("Roblox 下载缓存","Downloads")] {candidates.push((name.into(),root.join(dir)));}
     }
-    if let Ok(dir)=data_dir(app){candidates.push(("VStarStrap 安装包缓存".into(),dir.join("packages")));}
+    if let Ok(dir)=data_dir(app){candidates.push(("VStarstrap 安装包缓存".into(),dir.join("packages")));}
     candidates
 }
 
@@ -1239,7 +1239,7 @@ fn refresh_player_allowlist_background(app: AppHandle) {
 fn fetch_player_allowlist() -> Result<Vec<String>, String> {
     let topic: Value = Client::builder()
         .timeout(Duration::from_secs(10))
-        .user_agent("VStarStrap/0.1 (FastFlag allowlist reader)")
+        .user_agent("VStarstrap/0.1 (FastFlag allowlist reader)")
         .build()
         .map_err(|e| e.to_string())?
         .get("https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569.json")

@@ -1193,7 +1193,7 @@ m3e-theme {
 #hudOpacityValue { width: 4ch; text-align: end; font: 600 14px/1.4 var(--font-mono); color: var(--sys-primary); }
 #hudSize { flex: none; }
 
-/* ── VStarStrap extensions: scene profiles, command palette, flag diagnostics ── */
+/* ── VStarstrap extensions: scene profiles, command palette, flag diagnostics ── */
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;

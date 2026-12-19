@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import release, { selectRelease } from '../api/release.js';
 
-const page = 'https://github.com/IFIAnder/VStarStrap/releases';
+const page = 'https://github.com/IFIAnder/VStarstrap/releases';
 const tag = 'v1.2.3';
-const name = 'VStarStrap_1.2.3_x64-setup.exe';
+const name = 'VStarstrap_1.2.3_x64-setup.exe';
 const url = `${page}/download/${tag}/${name}`;
 const published = '2026-11-04T03:28:11Z';
 const sha256 = 'a4'.repeat(32);
@@ -21,9 +21,9 @@ test('select the x64 installer and the GitHub digest, never an arbitrary attachm
 test('ignore drafts, prereleases and unsupported releases', () => {
   for (const key of ['draft','prerelease']) assert.equal(selectRelease({...fixture,[key]:true}).status, 'unpublished');
   for (const bad of [
-    { name: 'VStarStrap_1.2.3_arm64-setup.exe' }, {size:0}, {state:'starter'},
+    { name: 'VStarstrap_1.2.3_arm64-setup.exe' }, {size:0}, {state:'starter'},
     { browser_download_url:url.replace('github.com','example.org') },
-    { browser_download_url:url.replace('/VStarStrap/','/Another/') },
+    { browser_download_url:url.replace('/VStarstrap/','/Another/') },
     { browser_download_url:url.replace(tag,'v2') }, { browser_download_url:url+'?query' },
   ]) assert.equal(selectRelease({...fixture,assets:[{...asset,...bad}]}).status, 'missing');
   assert.equal(selectRelease({...fixture,assets:[]}).status,'missing');
@@ -32,10 +32,10 @@ test('ignore drafts, prereleases and unsupported releases', () => {
 
 const run = async (t, status, body, method='GET', list=[], listStatus=200) => {
   const mocked=t.mock.method(globalThis,'fetch',async url=>{
-    if (url === 'https://api.github.com/repos/IFIAnder/VStarStrap/releases?per_page=20') {
+    if (url === 'https://api.github.com/repos/IFIAnder/VStarstrap/releases?per_page=20') {
       return Response.json(list,{status:listStatus});
     }
-    assert.equal(url,'https://api.github.com/repos/IFIAnder/VStarStrap/releases/latest');
+    assert.equal(url,'https://api.github.com/repos/IFIAnder/VStarstrap/releases/latest');
     if (!status) throw Error('offline');
     return Response.json(body,{status});
   });
@@ -47,7 +47,7 @@ const run = async (t, status, body, method='GET', list=[], listStatus=200) => {
 };
 
 const preview = (tag, date) => {
-  const name = `VStarStrap_${tag.slice(1)}_x64-setup.exe`;
+  const name = `VStarstrap_${tag.slice(1)}_x64-setup.exe`;
   return {tag_name:tag, published_at:date, prerelease:true, draft:false,
     assets:[{...asset,name,browser_download_url:`${page}/download/${tag}/${name}`}]};
 };

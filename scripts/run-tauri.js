@@ -147,7 +147,7 @@ function main() {
   const rustBin = findRustToolchain();
   if (!rustBin) {
     console.error(
-      "VStarStrap could not find a usable Rust toolchain (cargo and rustc).\n" +
+      "VStarstrap could not find a usable Rust toolchain (cargo and rustc).\n" +
       "Install Rust, add its toolchain bin directory to PATH, or set VSTARSTRAP_RUST_BIN " +
       "to that directory. See README.md under '开发与构建'.",
     );
@@ -157,7 +157,7 @@ function main() {
 
   const cliPath = path.join(projectRoot, "node_modules", "@tauri-apps", "cli", "tauri.js");
   if (!fs.existsSync(cliPath)) {
-    console.error("Tauri CLI is missing. Run `npm ci` from the VStarStrap project directory first.");
+    console.error("Tauri CLI is missing. Run `npm ci` from the VStarstrap project directory first.");
     process.exitCode = 1;
     return;
   }

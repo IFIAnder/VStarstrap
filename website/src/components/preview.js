@@ -6,7 +6,7 @@ export function logo() {
   return '<span class="logo" aria-hidden="true"></span>';
 }
 
-// The curves echo the negative space between the two bands of the VStarStrap mark.
+// The curves echo the negative space between the two bands of the VStarstrap mark.
 export function tide() {
   return `<svg class="tide" viewBox="0 0 760 546" aria-hidden="true" fill="none">
     <defs><clipPath id="ripple-edge"><path d="M45 256C15 169 96 92 184 101C213 35 316 16 380 58C456-2 554 24 580 82C677 67 725 136 705 213C777 270 738 367 674 390C655 477 551 511 482 474C418 536 314 523 260 480C185 518 90 479 87 405C10 382 0 308 45 256Z"/></clipPath></defs>
@@ -40,7 +40,7 @@ function dashboard(t) {
     <div class="rail">${logo()}${['dashboard','hub','tune','flag','puzzle','palette','cloud'].map(i=>`<span>${icon(i)}</span>`).join('')}${icon('layout')}</div>
     <div class="pane">
       <div class="bar"><b>${t.overview}</b><span class="status">LIVE · ${t.ready}</span>${icon('moon','light-only')}${icon('sun','dark-only')}${icon('code')}<span class="controls">${icon('windowMinimize')}${icon('windowMaximize')}${icon('close')}</span></div>
-      <div class="launch-banner"><div><span class="tag">${t.installed}</span> <span class="tag">${t.live}</span><strong>VStarStrap</strong><small>LIVE · 144 FPS · ${t.renderer}</small></div>
+      <div class="launch-banner"><div><span class="tag">${t.installed}</span> <span class="tag">${t.live}</span><strong>VStarstrap</strong><small>LIVE · 144 FPS · ${t.renderer}</small></div>
         <div class="launch-action"><b>${icon('play')}${t.launch}</b><span>${icon('chevronDown')}</span></div>
       </div>
       <div class="stats">${tiles.map(([title,i,note,sub,shape])=>`<div><span>${title}<m3e-shape name="${shape}">${icon(i)}</m3e-shape></span><strong>${note}</strong><small>${sub}</small></div>`).join('')}</div>
@@ -52,7 +52,7 @@ function dashboard(t) {
 function compact(t) {
   return `<div class="compact window">
     <div class="compact-bar">Roblox Player ${icon('windowMinimize')}</div>
-    ${logo()}<strong>VStarStrap</strong><b>${t.checking}</b><small>${t.channel}</small>
+    ${logo()}<strong>VStarstrap</strong><b>${t.checking}</b><small>${t.channel}</small>
     <div class="wave-line"><svg viewBox="0 0 102 10" fill="none"><path d="M2 5q5-6 10 0t10 0t10 0t10 0t10 0t10 0t10 0t10 0t10 0t10 0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg><i></i><b>68%</b></div>
     <div class="mini-foot"><span>${icon('chevronDown')}${t.log}</span><span>${t.cancel}</span></div></div>`;
 }

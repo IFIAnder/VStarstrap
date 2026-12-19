@@ -1,4 +1,4 @@
-; NSIS is only the self-extracting bootstrap. The packaged VStarStrap binary runs
+; NSIS is only the self-extracting bootstrap. The packaged VStarstrap binary runs
 ; a separate, least-privilege Tauri builder for the wizard, not the launcher.
 Target {{installer_target}}
 Unicode {{unicode}}
@@ -14,7 +14,7 @@ Icon "{{installer_icon}}"
 UninstallIcon "{{installer_icon}}"
 VIProductVersion "{{version_with_build}}"
 VIAddVersionKey "ProductName" "{{product_name}}"
-VIAddVersionKey "FileDescription" "VStarStrap 安装程序"
+VIAddVersionKey "FileDescription" "VStarstrap 安装程序"
 VIAddVersionKey "FileVersion" "{{version}}"
 VIAddVersionKey "LegalCopyright" "{{copyright}}"
 {{#if uninstaller_sign_cmd}}
@@ -66,10 +66,10 @@ LangString webview2AbortError 0 "请先安装 Microsoft Edge WebView2 运行时�
     StrCpy $1 "$1 --self-update"
   ${EndIf}
   ClearErrors
-  ExecWait '"$PLUGINSDIR\VStarStrapInstaller.exe" --vstarstrap-${MODE} "$INSTDIR" $1' $2
+  ExecWait '"$PLUGINSDIR\VStarstrapInstaller.exe" --vstarstrap-${MODE} "$INSTDIR" $1' $2
   ${If} ${Errors}
     SetErrorLevel 1
-    MessageBox MB_ICONSTOP "无法启动 VStarStrap 安装程序，请重新下载安装包。"
+    MessageBox MB_ICONSTOP "无法启动 VStarstrap 安装程序，请重新下载安装包。"
   ${Else}
     SetErrorLevel $2
   ${EndIf}
@@ -78,7 +78,7 @@ LangString webview2AbortError 0 "请先安装 Microsoft Edge WebView2 运行时�
 Section Install
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
-  File "/oname=VStarStrapInstaller.exe" "{{main_binary_path}}"
+  File "/oname=VStarstrapInstaller.exe" "{{main_binary_path}}"
   {{#each resources_dirs}}
   CreateDirectory "$PLUGINSDIR\\{{this}}"
   {{/each}}
@@ -95,7 +95,7 @@ Section Uninstall
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
   CopyFiles /SILENT "$INSTDIR\vstarstrap.exe" "$PLUGINSDIR"
-  Rename "$PLUGINSDIR\vstarstrap.exe" "$PLUGINSDIR\VStarStrapInstaller.exe"
+  Rename "$PLUGINSDIR\vstarstrap.exe" "$PLUGINSDIR\VStarstrapInstaller.exe"
   IfFileExists "$INSTDIR\WebView2Loader.dll" 0 +2
     CopyFiles /SILENT "$INSTDIR\WebView2Loader.dll" "$PLUGINSDIR"
   !insertmacro RunWizard uninstall

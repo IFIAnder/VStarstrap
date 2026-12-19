@@ -72,7 +72,7 @@ export function createLaunchWindow({ desktop, onCancel, report }) {
     const name = updating ? '更新日志' : '启动日志';
     toggle.setAttribute('aria-label', (expanded ? '收起' : '展开') + name);
     toggle.querySelector('.log-caption').textContent = expanded ? '收起日志' : name;
-    byId('launchLogToggleIcon').innerHTML = window.VStarStrapIcons.svg(expanded ? 'chevronUp' : 'chevronDown');
+    byId('launchLogToggleIcon').innerHTML = window.VStarstrapIcons.svg(expanded ? 'chevronUp' : 'chevronDown');
     if (expanded) log.scrollTop = log.scrollHeight;
   }
 

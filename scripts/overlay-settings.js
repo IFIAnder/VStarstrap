@@ -51,7 +51,7 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
     const theme = $('appTheme');
     await theme.updateComplete;
     const roles = ['surface', 'surface-container-high', 'on-surface', 'primary', 'error', 'on-error'];
-    const hud = Object.fromEntries(roles.map(role => [role, window.VStarStrapMonet.readComputedHex(theme, '--sys-' + role)]));
+    const hud = Object.fromEntries(roles.map(role => [role, window.VStarstrapMonet.readComputedHex(theme, '--sys-' + role)]));
     const args = { prefs, theme: { ...model.theme, contrast: model.contrast, hud } };
     const next = JSON.stringify(args);
     if (next === lastSent) return;

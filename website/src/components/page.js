@@ -4,7 +4,7 @@ import { logo, preview, recentGame, tide } from './preview.js';
 import { zh } from '../locales/zh.js';
 import { en } from '../locales/en.js';
 
-const repo = 'https://github.com/IFIAnder/VStarStrap';
+const repo = 'https://github.com/IFIAnder/VStarstrap';
 const releases = `${repo}/releases`;
 const guide = `${repo}/blob/main/docs/GUIDE.md`;
 const issues = `${repo}/issues`;
@@ -13,7 +13,7 @@ const pulls = `${repo}/pulls`;
 const hrefs = { zh: '/', en: '/en/' };
 const link = (url, label, cls = '') => `<a href="${url}" class="${cls}">${label}${icon('external')}</a>`;
 const downloadLink = (home, t) => `<a class="button primary" href="${home}download/">${icon('windows')}${t.get}</a>`;
-const brand = home => `<a class="wordmark" href="${home}">${logo()}VStarStrap</a>`;
+const brand = home => `<a class="wordmark" href="${home}">${logo()}VStarstrap</a>`;
 const shot = (id, label = '') => `<span class="shot shot-${id}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}></span>`;
 const keys = (...names) => `<span class="keys">${names.map(k=>`<kbd>${k}</kbd>`).join(' + ')}</span>`;
 
@@ -49,7 +49,7 @@ function header(t, home, alternate, isDownload) {
 function footer(t, home) {
   return `<footer><div class="wrap">
     <div class="foot-row">${brand(home)}<nav aria-label="${t.footer}">${link(repo,'GitHub')}${link(guide,t.guide)}${link(discussions,t.discussionsLabel)}${link(issues,t.report)}${link(releases,t.versions)}${link(`${repo}#许可`,t.license)}</nav></div>
-    <div class="smallprint"><span>© ${new Date().getUTCFullYear()} VStarStrap</span><span>${t.disclaimer}</span></div>
+    <div class="smallprint"><span>© ${new Date().getUTCFullYear()} VStarstrap</span><span>${t.disclaimer}</span></div>
   </div></footer>`;
 }
 
@@ -85,7 +85,7 @@ function features(t,home) {
 
 function landing(t, home) {
   return `<section class="hero wrap"><div class="intro">
-    <h1 id="content" tabindex="-1">VStarStrap<svg aria-hidden="true" viewBox="0 0 232 26" fill="none"><path d="M4 20C28 10 70 11 99 15C144 22 177 18 228 5" stroke="currentColor" stroke-width="8" stroke-linecap="round"/></svg></h1>
+    <h1 id="content" tabindex="-1">VStarstrap<svg aria-hidden="true" viewBox="0 0 232 26" fill="none"><path d="M4 20C28 10 70 11 99 15C144 22 177 18 228 5" stroke="currentColor" stroke-width="8" stroke-linecap="round"/></svg></h1>
     <p>${t.intro.map(line=>`<span>${line}</span>`).join('')}</p>
     <div class="actions">${downloadLink(home,t)}<a class="button tonal" href="${repo}">${icon('github')}GitHub</a></div>
     <div class="platform">${t.platform}</div>
@@ -105,7 +105,7 @@ function landing(t, home) {
         ${link(pulls,t.prLabel,'button tonal')}
       </div>
     </section>
-    <div class="endcap wrap">${logo()}<b>VStarStrap</b>${downloadLink(home,t)}</div>`;
+    <div class="endcap wrap">${logo()}<b>VStarstrap</b>${downloadLink(home,t)}</div>`;
 }
 
 function releaseBlock(d, preview = false) {
@@ -180,7 +180,7 @@ export function renderPage(language, page, origin) {
   <link vite-ignore rel="alternate" hreflang="zh-CN" href="${origin}/${slug}">
   <link vite-ignore rel="alternate" hreflang="en" href="${origin}/en/${slug}">
   <link vite-ignore rel="alternate" hreflang="x-default" href="${origin}/${slug}">
-  <meta property="og:type" content="website"><meta property="og:site_name" content="VStarStrap">
+  <meta property="og:type" content="website"><meta property="og:site_name" content="VStarstrap">
   <meta property="og:title" content="${title}"><meta property="og:description" content="${description}">
   <meta property="og:locale" content="${t.locale}"><meta property="og:image" content="${origin}/brand/share.png">
   <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">

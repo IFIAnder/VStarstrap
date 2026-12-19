@@ -274,7 +274,7 @@ fn activity_client() -> Option<Client> {
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(5))
-        .user_agent("VStarStrap/0.1")
+        .user_agent("VStarstrap/0.1")
         .build()
         .ok()
 }

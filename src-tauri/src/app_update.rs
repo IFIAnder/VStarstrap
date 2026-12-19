@@ -14,9 +14,9 @@ use std::{
 };
 
 const RELEASES_API_URL: &str =
-    "https://api.github.com/repos/IFIAnder/VStarStrap/releases?per_page=20";
-const RELEASE_FEED: &str = "https://github.com/IFIAnder/VStarStrap/releases.atom";
-const ASSET_BASE: &str = "https://github.com/IFIAnder/VStarStrap/releases/download";
+    "https://api.github.com/repos/IFIAnder/VStarstrap/releases?per_page=20";
+const RELEASE_FEED: &str = "https://github.com/IFIAnder/VStarstrap/releases.atom";
+const ASSET_BASE: &str = "https://github.com/IFIAnder/VStarstrap/releases/download";
 const MAX_INSTALLER_BYTES: u64 = 512 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,7 +60,7 @@ struct GithubAsset {
 
 fn http_client(current_version: &str, timeout: Duration) -> Result<Client, String> {
     Client::builder()
-        .user_agent(format!("VStarStrap/{current_version}"))
+        .user_agent(format!("VStarstrap/{current_version}"))
         .https_only(true)
         .timeout(timeout)
         .redirect(github_redirects())
@@ -144,7 +144,7 @@ fn installer_name(tag: &str) -> Result<String, String> {
         "aarch64" => "arm64",
         _ => return Err("不支持当前处理器架构".into()),
     };
-    Ok(format!("VStarStrap_{version}_{arch}-setup.exe"))
+    Ok(format!("VStarstrap_{version}_{arch}-setup.exe"))
 }
 
 fn pick_installer_asset(
@@ -204,7 +204,7 @@ fn release_list(client: &Client) -> Result<Vec<GithubRelease>, String> {
 
 fn feed_tags(feed: &str) -> Vec<GithubRelease> {
     // Match only GitHub's own entry links, not text in escaped release notes.
-    let links = regex::Regex::new(r#"(?m)^[ \t]*<link rel="alternate" type="text/html" href="https://github\.com/IFIAnder/VStarStrap/releases/tag/([vV]?[0-9][0-9A-Za-z.+-]{0,79})"\s*/>"#).unwrap();
+    let links = regex::Regex::new(r#"(?m)^[ \t]*<link rel="alternate" type="text/html" href="https://github\.com/IFIAnder/VStarstrap/releases/tag/([vV]?[0-9][0-9A-Za-z.+-]{0,79})"\s*/>"#).unwrap();
     links
         .captures_iter(feed)
         .filter_map(|c| {
@@ -376,7 +376,7 @@ impl UpdateInfo {
     ) -> Result<VerifiedInstaller, String> {
         let asset = self.installer.as_ref().ok_or("安装包尚未发布")?;
         let dir = data.join("updates");
-        let dest = dir.join("VStarStrap-setup.exe");
+        let dest = dir.join("VStarstrap-setup.exe");
         crate::guard_path(&dest)?;
         progress(0)?;
         // Bounded cache: even a retry after an interrupted handoff needs a
@@ -468,10 +468,10 @@ mod tests {
     fn github_feed_fallback_never_promotes_an_unmarked_build_to_stable() {
         let tags = feed_tags(
             r#"<feed>
-          <link rel="alternate" type="text/html" href="https://github.com/IFIAnder/VStarStrap/releases/tag/v0.4.2-alpha"/>
-          <link rel="alternate" type="text/html" href="https://github.com/IFIAnder/VStarStrap/releases/tag/v0.4.3"/>
+          <link rel="alternate" type="text/html" href="https://github.com/IFIAnder/VStarstrap/releases/tag/v0.4.2-alpha"/>
+          <link rel="alternate" type="text/html" href="https://github.com/IFIAnder/VStarstrap/releases/tag/v0.4.3"/>
           <link rel="alternate" type="text/html" href="https://github.com/other/repo/releases/tag/v8.0.0"/>
-          <link rel="alternate" type="text/html" href="https://github.com/IFIAnder/VStarStrap/releases/tag/v9.0.0?x=1"/>
+          <link rel="alternate" type="text/html" href="https://github.com/IFIAnder/VStarstrap/releases/tag/v9.0.0?x=1"/>
         </feed>"#,
         );
         assert_eq!(tags.len(), 2);
@@ -485,16 +485,16 @@ mod tests {
     #[test]
     fn github_url_allowlist_blocks_untrusted_hosts() {
         assert!(is_allowed_github_url(
-            "https://github.com/IFIAnder/VStarStrap/releases/download/v0.2.0/VStarStrap_0.2.0_x64-setup.exe"
+            "https://github.com/IFIAnder/VStarstrap/releases/download/v0.2.0/VStarstrap_0.2.0_x64-setup.exe"
         ));
         assert!(is_allowed_github_url(
-            "https://release-assets.githubusercontent.com/12345/VStarStrap.exe"
+            "https://release-assets.githubusercontent.com/12345/VStarstrap.exe"
         ));
         assert!(!is_allowed_github_url(
-            "http://github.com/IFIAnder/VStarStrap/releases/latest"
+            "http://github.com/IFIAnder/VStarstrap/releases/latest"
         ));
         assert!(!is_allowed_github_url(
-            "https://evil.example.com/VStarStrap_0.2.0_x64-setup.exe"
+            "https://evil.example.com/VStarstrap_0.2.0_x64-setup.exe"
         ));
     }
 
@@ -511,10 +511,10 @@ mod tests {
             size: 8192,
             digest: Some(format!("sha256:{}", "ab".repeat(32))),
         };
-        let name = "VStarStrap_0.2.0_x64-setup.exe";
+        let name = "VStarstrap_0.2.0_x64-setup.exe";
         r.assets = vec![
             asset("other.exe"),
-            asset("VStarStrap_0.2.0_arm64-setup.exe"),
+            asset("VStarstrap_0.2.0_arm64-setup.exe"),
             asset(name),
         ];
         r.assets[2].browser_download_url =
@@ -543,7 +543,7 @@ mod tests {
     #[test]
     fn cached_setup_is_verified_and_locked_before_handoff() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("updates").join("VStarStrap-setup.exe");
+        let path = dir.path().join("updates").join("VStarstrap-setup.exe");
         fs::create_dir(path.parent().unwrap()).unwrap();
         let mut data = vec![0; 4096];
         data[..2].copy_from_slice(b"MZ");

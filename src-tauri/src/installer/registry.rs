@@ -7,8 +7,8 @@ use std::{
 };
 use winreg::{types::ToRegValue, RegKey, RegValue};
 
-const PRODUCT: &str = r"Software\vstarstrap\VStarStrap";
-const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\VStarStrap";
+const PRODUCT: &str = r"Software\vstarstrap\VStarstrap";
+const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\VStarstrap";
 const PROTOCOL: &str = r"Software\Classes\roblox";
 const COMMAND: &str = r"Software\Classes\roblox\shell\open\command";
 const PREVIOUS: &str = "PreviousRobloxCommand";
@@ -40,12 +40,12 @@ pub(super) fn installed_path(root: &RegKey) -> Result<Option<PathBuf>, String> {
     };
     let dir = PathBuf::from(dir.trim_matches('"'));
     let value = |name| key.get_value::<String, _>(name).unwrap_or_default();
-    if value("DisplayName") != "VStarStrap"
+    if value("DisplayName") != "VStarstrap"
         || !value("MainBinaryName").eq_ignore_ascii_case("vstarstrap.exe")
         || !value("UninstallString")
             .eq_ignore_ascii_case(&format!(r#""{}""#, dir.join("uninstall.exe").display()))
     {
-        return Err("已有的安装记录无法确认属于 VStarStrap，未改动任何文件".into());
+        return Err("已有的安装记录无法确认属于 VStarstrap，未改动任何文件".into());
     }
     super::engine::check_directory(&dir)?;
     Ok(Some(dir))
@@ -204,9 +204,9 @@ impl<'a> Changes<'a> {
         self.set(PRODUCT, "", dir.as_os_str())?;
         self.associate(dir, register, true)?;
         let uninstall = format!(r#""{}""#, dir.join("uninstall.exe").display());
-        self.set(UNINSTALL, "DisplayName", "VStarStrap")?;
+        self.set(UNINSTALL, "DisplayName", "VStarstrap")?;
         self.set(UNINSTALL, "DisplayVersion", version)?;
-        self.set(UNINSTALL, "Publisher", "VStarStrap")?;
+        self.set(UNINSTALL, "Publisher", "VStarstrap")?;
         self.set(UNINSTALL, "MainBinaryName", "vstarstrap.exe")?;
         self.set(
             UNINSTALL,

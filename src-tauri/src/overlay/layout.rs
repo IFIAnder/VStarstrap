@@ -69,7 +69,7 @@ fn load(path: &Path) -> Result<Layout, String> {
 pub(super) fn restore(app: &AppHandle) {
     match path(app).and_then(|path| load(&path)) {
         Ok(layout) => *lock(&app.state::<Overlay>().layout) = layout,
-        Err(error) => eprintln!("VStarStrap: {error}，本次使用默认位置"),
+        Err(error) => eprintln!("VStarstrap: {error}，本次使用默认位置"),
     }
 }
 

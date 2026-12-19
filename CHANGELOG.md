@@ -1,76 +1,76 @@
 # Changelog
 
-## [0.1.5-alpha](https://github.com/IFIAnder/VStarStrap/compare/v0.1.4-alpha...v0.1.5-alpha) (2026-12-19)
+## [0.1.5-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.1.4-alpha...v0.1.5-alpha) (2026-12-19)
 
 
 ### 问题修复
 
-* 为启动器、安装向导和官网下载接入 GH Proxy 加速与直连回退 ([f70de8f](https://github.com/IFIAnder/VStarStrap/commit/f70de8fd649a98d5d327e403f4dbbdc0df05ddb2))
-* 修复 B 站扫码登录与状态反馈，区分 HUD 实时 Ping 和建连耗时 ([e57a2e4](https://github.com/IFIAnder/VStarStrap/commit/e57a2e4115108818fc6d83a22d4542e146788df5))
+* 为启动器、安装向导和官网下载接入 GH Proxy 加速与直连回退 ([f70de8f](https://github.com/IFIAnder/VStarstrap/commit/f70de8fd649a98d5d327e403f4dbbdc0df05ddb2))
+* 修复 B 站扫码登录与状态反馈，区分 HUD 实时 Ping 和建连耗时 ([e57a2e4](https://github.com/IFIAnder/VStarstrap/commit/e57a2e4115108818fc6d83a22d4542e146788df5))
 
-## [0.1.4-alpha](https://github.com/IFIAnder/VStarStrap/compare/v0.1.3-alpha...v0.1.4-alpha) (2026-12-19)
+## [0.1.4-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.1.3-alpha...v0.1.4-alpha) (2026-12-19)
 
 
 ### 新功能
 
-* **deployment:** add custom Roblox version picker and downloader ([388e80a](https://github.com/IFIAnder/VStarStrap/commit/388e80a7d621ef3dfafb8a800622b1d7c7c21840))
+* **deployment:** add custom Roblox version picker and downloader ([388e80a](https://github.com/IFIAnder/VStarstrap/commit/388e80a7d621ef3dfafb8a800622b1d7c7c21840))
 
 
 ### 文档更新
 
-* simplify README tone and remove defensive caveats ([053c35c](https://github.com/IFIAnder/VStarStrap/commit/053c35cb648d5e7b345bd7ce8b1af8b1b17adfac))
+* simplify README tone and remove defensive caveats ([053c35c](https://github.com/IFIAnder/VStarstrap/commit/053c35cb648d5e7b345bd7ce8b1af8b1b17adfac))
 
 
 ### 杂项
 
-* **release:** bump patch version while preserving -alpha suffix ([593099e](https://github.com/IFIAnder/VStarStrap/commit/593099e60e81018b85e57a00be364f39f54c16e2))
-* **release:** use alpha1 prerelease numbering ([14cfc1e](https://github.com/IFIAnder/VStarStrap/commit/14cfc1eb7ea6ea908fbfeeb318e1074af12d7074))
+* **release:** bump patch version while preserving -alpha suffix ([593099e](https://github.com/IFIAnder/VStarstrap/commit/593099e60e81018b85e57a00be364f39f54c16e2))
+* **release:** use alpha1 prerelease numbering ([14cfc1e](https://github.com/IFIAnder/VStarstrap/commit/14cfc1eb7ea6ea908fbfeeb318e1074af12d7074))
 
-## [0.1.3-alpha](https://github.com/IFIAnder/VStarStrap/compare/v0.1.2...v0.1.3-alpha) (2026-12-19)
-
-
-### 问题修复
-
-* 修复启动器自动更新、Player 即时更新与 HUD 性能采集和对齐 ([ee8273e](https://github.com/IFIAnder/VStarStrap/commit/ee8273e7fa51a949c3f0b3640c50e90583a87107))
-
-## [0.1.2](https://github.com/IFIAnder/VStarStrap/compare/v0.1.1-alpha...v0.1.2) (2026-12-19)
-
-
-### 新功能
-
-* **overlay:** 重构游戏内状态胶囊、控制面板与灵动岛通知 ([9275ec5](https://github.com/IFIAnder/VStarStrap/commit/9275ec5393b28d90acebf3e63b278dd7404fe8fa))
-
-
-### 文档更新
-
-* add project status notice to README ([374bd99](https://github.com/IFIAnder/VStarStrap/commit/374bd995bf9b7995c9568157adf7b081b0889419))
-* **website:** add project origin note and Discussions/Issues/PR links ([a15cb2f](https://github.com/IFIAnder/VStarStrap/commit/a15cb2f015597688a3d7dbc25ff05164f618a49d))
-
-## [0.1.1-alpha](https://github.com/IFIAnder/VStarStrap/compare/v0.1.0...v0.1.1-alpha) (2026-12-18)
-
-
-### 新功能
-
-* add native Roblox overlay, automatic replay and RB-Linker ([bd9b3e7](https://github.com/IFIAnder/VStarStrap/commit/bd9b3e75a8def93f3740e42c06596099f6906a26))
-* **installer:** add VStarStrap installer UI ([9412f76](https://github.com/IFIAnder/VStarStrap/commit/9412f76e6a1e28e77fdcdf4fb0695603ec30707d))
-* **installer:** bundle LGPL ffmpeg.exe inside Windows setup package ([82f400b](https://github.com/IFIAnder/VStarStrap/commit/82f400b870eb46c9a98ed274f6dfd51399c3b3e2))
-* **installer:** run the VStarStrap wizard for Windows setup and removal ([22653a4](https://github.com/IFIAnder/VStarStrap/commit/22653a4edb4ab4989d221a024596317d77ab18f2))
-* **release:** use alpha prereleases before 1.0 ([a696ba8](https://github.com/IFIAnder/VStarStrap/commit/a696ba800eae427a3acd243a83e3f56e1e44fbbf))
-* **ui:** upgrade to official M3E components and add beginner-friendly launcher features ([4385821](https://github.com/IFIAnder/VStarStrap/commit/438582186e3e137bba581262ddc28ded30d460dc))
-* **update:** add GitHub Releases update check to launcher and installer ([d4310e0](https://github.com/IFIAnder/VStarStrap/commit/d4310e0f7ec2a0c4780132ca371e759fc10a7ae5))
+## [0.1.3-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.1.2...v0.1.3-alpha) (2026-12-19)
 
 
 ### 问题修复
 
-* **app:** disable DevTools in release builds ([2d56b93](https://github.com/IFIAnder/VStarStrap/commit/2d56b93cacf680fc4246174849ac04e8c5bc5b3b))
-* **build:** use tar.exe to extract FFmpeg archive on Windows ([98c5a9c](https://github.com/IFIAnder/VStarStrap/commit/98c5a9c83d706018c5a321a0fee95c400ff17af3))
-* **installer:** canonicalize shortcut target paths for 8.3 short names ([fee6b55](https://github.com/IFIAnder/VStarStrap/commit/fee6b554304c6b62a610a0345adadef6f89b25cc))
+* 修复启动器自动更新、Player 即时更新与 HUD 性能采集和对齐 ([ee8273e](https://github.com/IFIAnder/VStarstrap/commit/ee8273e7fa51a949c3f0b3640c50e90583a87107))
+
+## [0.1.2](https://github.com/IFIAnder/VStarstrap/compare/v0.1.1-alpha...v0.1.2) (2026-12-19)
+
+
+### 新功能
+
+* **overlay:** 重构游戏内状态胶囊、控制面板与灵动岛通知 ([9275ec5](https://github.com/IFIAnder/VStarstrap/commit/9275ec5393b28d90acebf3e63b278dd7404fe8fa))
 
 
 ### 文档更新
 
-* **installer:** polish README ([488b741](https://github.com/IFIAnder/VStarStrap/commit/488b741801cd33ad0b31a60ac241d3f20bfbf03c))
-* remove emojis from README ([2b8def5](https://github.com/IFIAnder/VStarStrap/commit/2b8def5a18495c49135064feca69158b0c67ec83))
-* restore hero badges and split guide to docs/GUIDE.md ([f9fa76d](https://github.com/IFIAnder/VStarStrap/commit/f9fa76d0285abdec227dc673654dd168fcf19f53))
-* rewrite README ([1f21a8d](https://github.com/IFIAnder/VStarStrap/commit/1f21a8d9206399dc960b3772656da1d405e31c71))
-* simplify README ([438d309](https://github.com/IFIAnder/VStarStrap/commit/438d3095e850bf94192ff6d6de71be0e5e48e72b))
+* add project status notice to README ([374bd99](https://github.com/IFIAnder/VStarstrap/commit/374bd995bf9b7995c9568157adf7b081b0889419))
+* **website:** add project origin note and Discussions/Issues/PR links ([a15cb2f](https://github.com/IFIAnder/VStarstrap/commit/a15cb2f015597688a3d7dbc25ff05164f618a49d))
+
+## [0.1.1-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.1.0...v0.1.1-alpha) (2026-12-18)
+
+
+### 新功能
+
+* add native Roblox overlay, automatic replay and RB-Linker ([bd9b3e7](https://github.com/IFIAnder/VStarstrap/commit/bd9b3e75a8def93f3740e42c06596099f6906a26))
+* **installer:** add VStarstrap installer UI ([9412f76](https://github.com/IFIAnder/VStarstrap/commit/9412f76e6a1e28e77fdcdf4fb0695603ec30707d))
+* **installer:** bundle LGPL ffmpeg.exe inside Windows setup package ([82f400b](https://github.com/IFIAnder/VStarstrap/commit/82f400b870eb46c9a98ed274f6dfd51399c3b3e2))
+* **installer:** run the VStarstrap wizard for Windows setup and removal ([22653a4](https://github.com/IFIAnder/VStarstrap/commit/22653a4edb4ab4989d221a024596317d77ab18f2))
+* **release:** use alpha prereleases before 1.0 ([a696ba8](https://github.com/IFIAnder/VStarstrap/commit/a696ba800eae427a3acd243a83e3f56e1e44fbbf))
+* **ui:** upgrade to official M3E components and add beginner-friendly launcher features ([4385821](https://github.com/IFIAnder/VStarstrap/commit/438582186e3e137bba581262ddc28ded30d460dc))
+* **update:** add GitHub Releases update check to launcher and installer ([d4310e0](https://github.com/IFIAnder/VStarstrap/commit/d4310e0f7ec2a0c4780132ca371e759fc10a7ae5))
+
+
+### 问题修复
+
+* **app:** disable DevTools in release builds ([2d56b93](https://github.com/IFIAnder/VStarstrap/commit/2d56b93cacf680fc4246174849ac04e8c5bc5b3b))
+* **build:** use tar.exe to extract FFmpeg archive on Windows ([98c5a9c](https://github.com/IFIAnder/VStarstrap/commit/98c5a9c83d706018c5a321a0fee95c400ff17af3))
+* **installer:** canonicalize shortcut target paths for 8.3 short names ([fee6b55](https://github.com/IFIAnder/VStarstrap/commit/fee6b554304c6b62a610a0345adadef6f89b25cc))
+
+
+### 文档更新
+
+* **installer:** polish README ([488b741](https://github.com/IFIAnder/VStarstrap/commit/488b741801cd33ad0b31a60ac241d3f20bfbf03c))
+* remove emojis from README ([2b8def5](https://github.com/IFIAnder/VStarstrap/commit/2b8def5a18495c49135064feca69158b0c67ec83))
+* restore hero badges and split guide to docs/GUIDE.md ([f9fa76d](https://github.com/IFIAnder/VStarstrap/commit/f9fa76d0285abdec227dc673654dd168fcf19f53))
+* rewrite README ([1f21a8d](https://github.com/IFIAnder/VStarstrap/commit/1f21a8d9206399dc960b3772656da1d405e31c71))
+* simplify README ([438d309](https://github.com/IFIAnder/VStarstrap/commit/438d3095e850bf94192ff6d6de71be0e5e48e72b))

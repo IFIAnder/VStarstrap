@@ -58,7 +58,7 @@ fn directory(app: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .video_dir()
         .map_err(|e| e.to_string())?
-        .join("VStarStrap");
+        .join("VStarstrap");
     crate::guard_path(&dir)?;
     Ok(dir)
 }
@@ -600,7 +600,7 @@ impl Runner {
 }
 fn saved(path: &Path) -> String {
     format!(
-        "已保存到 视频 / VStarStrap / {}",
+        "已保存到 视频 / VStarstrap / {}",
         path.file_name().unwrap_or_default().to_string_lossy()
     )
 }
@@ -669,7 +669,7 @@ mod tests {
             let hwnd = CreateWindowExW(
                 WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                 w!("STATIC"),
-                w!("VStarStrap WGC test"),
+                w!("VStarstrap WGC test"),
                 WS_POPUP | WS_VISIBLE | 6,
                 20,
                 20,

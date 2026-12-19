@@ -16,7 +16,7 @@ fn guard_profile() {
     if id != &base["identifier"]
         && (out.starts_with(&standard) || std::env::var_os("CARGO_TARGET_DIR").is_none())
     {
-        panic!("A different VStarStrap identifier requires a separate CARGO_TARGET_DIR outside src-tauri/target");
+        panic!("A different VStarstrap identifier requires a separate CARGO_TARGET_DIR outside src-tauri/target");
     }
 }
 

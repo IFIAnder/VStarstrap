@@ -34,7 +34,7 @@ pub(super) fn check_directory(dir: &Path) -> Result<(), String> {
                 || !crate::normal_path(Path::new(s))
         })
     {
-        return Err(r"请选择本地磁盘上的独立目录，例如 D:\Games\VStarStrap".into());
+        return Err(r"请选择本地磁盘上的独立目录，例如 D:\Games\VStarstrap".into());
     }
     guard_path(dir)
 }
@@ -201,11 +201,11 @@ impl Setup {
                 } else if dir.try_exists().map_err(io_error)?
                     && fs::read_dir(&dir).map_err(io_error)?.next().is_some()
                 {
-                    return Err("首次安装请选择空文件夹，或在所选路径末尾添加 \\VStarStrap".into());
+                    return Err("首次安装请选择空文件夹，或在所选路径末尾添加 \\VStarstrap".into());
                 }
                 dir
             }
-            Request::Uninstall { .. } => self.original.clone().ok_or("未找到已安装的 VStarStrap")?,
+            Request::Uninstall { .. } => self.original.clone().ok_or("未找到已安装的 VStarstrap")?,
         };
         check_directory(&dir)?;
         let exe = dir.join(PROGRAM);
@@ -274,7 +274,7 @@ impl Setup {
                         size.div_ceil(1024) as u32,
                         options.register_protocol,
                     )
-                    .map_err(|e| format!("无法登记 VStarStrap：{e}"))?;
+                    .map_err(|e| format!("无法登记 VStarstrap：{e}"))?;
             }
             Request::Uninstall { uninstall_options } => {
                 report(15, 1)?;

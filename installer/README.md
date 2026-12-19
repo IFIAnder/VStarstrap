@@ -2,11 +2,11 @@
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="./assets/installer-icon-light.svg">
     <source media="(prefers-color-scheme: dark)" srcset="./assets/installer-icon.svg">
-    <img src="./assets/installer-icon.svg" width="96" height="96" alt="VStarStrap Installer Icon">
+    <img src="./assets/installer-icon.svg" width="96" height="96" alt="VStarstrap Installer Icon">
   </picture>
 
-  <h1>VStarStrap Installer</h1>
-  <p>VStarStrap 的 Windows 安装与卸载向导，基于 <code>@m3e/web</code> 与纯色莫奈配色。</p>
+  <h1>VStarstrap Installer</h1>
+  <p>VStarstrap 的 Windows 安装与卸载向导，基于 <code>@m3e/web</code> 与纯色莫奈配色。</p>
 
   <p>
     <img src="https://img.shields.io/badge/Material_3-Expressive-004E5D?style=flat-square&labelColor=151C1E" alt="Material 3 Expressive">
@@ -17,28 +17,28 @@
 
 ## 简介
 
-运行 `VStarStrap_*_x64-setup.exe` 即可打开向导。安装向导启动时会自动检查 GitHub Releases 最新版本，若发现更新则自动下载并移交至最新版安装程序（离线时回退使用当前安装包）。安装仅针对当前 Windows 用户，默认目录为 `%LocalAppData%\VStarStrap`，同时内置 LGPL 版 `ffmpeg.exe`。重新安装或卸载前，请先退出正在运行的 VStarStrap。
+运行 `VStarstrap_*_x64-setup.exe` 即可打开向导。安装向导启动时会自动检查 GitHub Releases 最新版本，若发现更新则自动下载并移交至最新版安装程序（离线时回退使用当前安装包）。安装仅针对当前 Windows 用户，默认目录为 `%LocalAppData%\VStarstrap`，同时内置 LGPL 版 `ffmpeg.exe`。重新安装或卸载前，请先退出正在运行的 VStarstrap。
 
 ## 界面流程
 
 | 步骤 | 说明 |
 | :--- | :--- |
-| **1. 开始** | 点击 **安装** 使用默认选项，或选择 **自定义**。检测到已有安装时，可重新安装或从下拉菜单选择 **卸载 VStarStrap**。 |
+| **1. 开始** | 点击 **安装** 使用默认选项，或选择 **自定义**。检测到已有安装时，可重新安装或从下拉菜单选择 **卸载 VStarstrap**。 |
 | **2. 选项** | 首次安装请选择本地空目录或新目录，可分别设置桌面快捷方式、开始菜单快捷方式与 `roblox://` 关联。重装沿用原目录，如需迁移请先卸载并保留配置。 |
 | **3. 安装 / 卸载** | 进度来自实际文件写入和系统登记步骤。最终提交前可以取消，向导会回滚本次更改。 |
-| **4. 完成** | 显示最终安装路径，可直接点击 **启动 VStarStrap** 或关闭安装程序。 |
+| **4. 完成** | 显示最终安装路径，可直接点击 **启动 VStarstrap** 或关闭安装程序。 |
 
 ## 协议与卸载
 
-- 已有当前用户的 `roblox://` 处理程序时，首次安装默认不接管。选择关联后，VStarStrap 支持带有效 Place ID 的体验链接和可选的 `gameInstanceId`，不接管 `roblox-player:` 登录票据。
-- 从 Windows「已安装的应用」或安装目录中的 `uninstall.exe` 进入卸载选项。默认保留配置，并在该协议仍由 VStarStrap 接管时恢复原关联。其他程序后来设置的关联不会被覆盖。
+- 已有当前用户的 `roblox://` 处理程序时，首次安装默认不接管。选择关联后，VStarstrap 支持带有效 Place ID 的体验链接和可选的 `gameInstanceId`，不接管 `roblox-player:` 登录票据。
+- 从 Windows「已安装的应用」或安装目录中的 `uninstall.exe` 进入卸载选项。默认保留配置，并在该协议仍由 VStarstrap 接管时恢复原关联。其他程序后来设置的关联不会被覆盖。
 - 关闭「保留配置文件」会移除 `config.json`、`overlay-layout.json` 和 RB-Linker 的 `settings.dat`、`bilibili.dat`。卸载不会递归删除安装目录、游戏文件、Mods、录制视频或其他个人文件。
 
 ## 设计风格
 
 - **纯色莫奈色阶**：完全依赖 `surface`、`surface-container`、`primary-container` 等纯色块区分层级，不使用渐变、1px 细边框和发光阴影。
 - **M3E 交互组件**：采用 Split Button、Expressive 分段列表、变形 Loading Indicator 与波浪线性进度条，内置深浅色实时切换。
-- **同源图标**：沿用 VStarStrap 主应用的双层八瓣曲奇外轮廓与液态 S 波浪倾斜方框，右下角加入下载箭头角标，仓库内同时提供深色与浅色两套 512×512 SVG。
+- **同源图标**：沿用 VStarstrap 主应用的双层八瓣曲奇外轮廓与液态 S 波浪倾斜方框，右下角加入下载箭头角标，仓库内同时提供深色与浅色两套 512×512 SVG。
 
 ## 目录结构
 
@@ -55,7 +55,7 @@
     ├── desktop.js                # Tauri 命令、原生目录选择器与进度通道
     ├── icons.js                  # 内联 UI 小图标（离线可用）
     ├── monet.js                  # 莫奈动态取色计算
-    └── installer.js              # 向导状态机与 window.VStarStrapInstallerAPI
+    └── installer.js              # 向导状态机与 window.VStarstrapInstallerAPI
 ```
 
 ## 预览、构建与测试

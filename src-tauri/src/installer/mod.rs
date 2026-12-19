@@ -144,7 +144,7 @@ impl Setup {
             return Err("已安装版本发生变化，已跳过更新".into());
         }
         if !crate::activity::running("vstarstrap.exe")?.is_empty() {
-            return Err("请先退出正在运行的 VStarStrap，再重试".into());
+            return Err("请先退出正在运行的 VStarstrap，再重试".into());
         }
         let dir = self.apply(HKCU, request, job, send)?;
         shell::notify_associations();
@@ -193,7 +193,7 @@ fn launch(dir: &Path) -> Result<(), String> {
     Command::new(exe)
         .current_dir(dir)
         .spawn()
-        .map_err(|e| format!("无法启动 VStarStrap：{e}"))?;
+        .map_err(|e| format!("无法启动 VStarstrap：{e}"))?;
     Ok(())
 }
 
@@ -365,7 +365,7 @@ pub(super) fn run(mut context: tauri::Context<tauri::Wry>, uninstall_only: bool)
     config.identifier = "com.vstarstrap.installer".into();
     let window = &mut config.app.windows[0];
     window.label = "installer".into();
-    window.title = "VStarStrap 安装程序".into();
+    window.title = "VStarstrap 安装程序".into();
     window.url = tauri::WebviewUrl::App("installer/index.html".into());
     window.width = 950.;
     window.height = 620.;

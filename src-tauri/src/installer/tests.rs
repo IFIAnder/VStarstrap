@@ -16,7 +16,7 @@ struct Fixture {
 
 impl Drop for Fixture {
     fn drop(&mut self) {
-        assert!(self.key.starts_with(r"Software\VStarStrapTest-"));
+        assert!(self.key.starts_with(r"Software\VStarstrapTest-"));
         let _ = HKCU.delete_subkey_all(&self.key);
     }
 }
@@ -26,7 +26,7 @@ impl Fixture {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path();
         let key = format!(
-            r"Software\VStarStrapTest-{}-{}",
+            r"Software\VStarstrapTest-{}-{}",
             std::process::id(),
             base.file_name().unwrap().to_string_lossy()
         );
@@ -36,13 +36,13 @@ impl Fixture {
             local: base.join("local"),
             config: base.join("roaming"),
             data: base.join("data"),
-            desktop: base.join("desktop/VStarStrap.lnk"),
-            menu: base.join("start/VStarStrap.lnk"),
+            desktop: base.join("desktop/VStarstrap.lnk"),
+            menu: base.join("start/VStarstrap.lnk"),
         };
-        let source = base.join("VStarStrapInstaller.exe");
+        let source = base.join("VStarstrapInstaller.exe");
         fs::create_dir_all(base.join("licenses")).unwrap();
         for name in [
-            "VStarStrapInstaller.exe",
+            "VStarstrapInstaller.exe",
             "ffmpeg.exe",
             "WebView2Loader.dll",
             "uninstall.exe",
@@ -52,7 +52,7 @@ impl Fixture {
             fs::write(base.join(name), name).unwrap();
         }
         let mut options = paths.options(None, &root).unwrap();
-        options.install_path = base.join("游戏 目录").join("VStarStrap");
+        options.install_path = base.join("游戏 目录").join("VStarstrap");
         let setup = Setup {
             source,
             paths,
@@ -133,7 +133,7 @@ fn install_repair_and_uninstall_restore_original_handler_and_preserve_user_files
     );
     assert_eq!(
         fs::read(dir.join("vstarstrap.exe")).unwrap(),
-        b"VStarStrapInstaller.exe"
+        b"VStarstrapInstaller.exe"
     );
     assert!(dir.join("ffmpeg.exe").is_file());
     assert!(dir.join("licenses/rb-linker-rs.txt").is_file());
@@ -186,7 +186,7 @@ fn wizard_payloads_round_trip_with_the_desktop_bridge() {
 #[test]
 fn abandoned_registration_restores_existing_keys_and_leaves_no_protocol_stub() {
     let f = Fixture::new();
-    let product = r"Software\vstarstrap\VStarStrap";
+    let product = r"Software\vstarstrap\VStarstrap";
     let key = f.root.create_subkey(product).unwrap().0;
     key.set_value("", &"existing").unwrap();
     {
@@ -287,6 +287,6 @@ fn unsafe_paths_and_incomplete_payloads_do_not_modify_existing_files() {
     assert!(f.run(f.install(), None).is_err());
     assert_eq!(
         fs::read(dir.join("vstarstrap.exe")).unwrap(),
-        b"VStarStrapInstaller.exe"
+        b"VStarstrapInstaller.exe"
     );
 }

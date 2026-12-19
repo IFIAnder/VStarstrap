@@ -1,9 +1,9 @@
 (function () {
-  const DEFAULT_PATH = '%LocalAppData%\\VStarStrap';
+  const DEFAULT_PATH = '%LocalAppData%\\VStarstrap';
 
   const MODE_META = {
     install: {
-      heroTitle: 'VStarStrap',
+      heroTitle: 'VStarstrap',
       heroSub: 'Roblox 启动器安装程序',
       primaryBtn: '安装',
       startBtn: '开始安装',
@@ -12,7 +12,7 @@
       steps: ['检查目录', '写入程序文件', '写入快捷方式与协议']
     },
     uninstall: {
-      heroTitle: '卸载 VStarStrap',
+      heroTitle: '卸载 VStarstrap',
       heroSub: '移除程序与快捷方式',
       primaryBtn: '卸载',
       startBtn: '确认卸载',
@@ -21,7 +21,7 @@
       steps: ['检查进程', '移除协议与快捷方式', '删除程序文件']
     },
     update: {
-      heroTitle: 'VStarStrap',
+      heroTitle: 'VStarstrap',
       heroSub: '正在获取最新版本',
       primaryBtn: '下载最新版',
       startBtn: '下载最新版',
@@ -83,12 +83,12 @@
       themeEl.setAttribute('scheme', state.theme.scheme);
       themeEl.setAttribute('variant', state.theme.variant);
     }
-    if (window.VStarStrapMonet) {
-      window.VStarStrapMonet.apply(state.theme.seed, state.theme.scheme, state.theme.variant);
+    if (window.VStarstrapMonet) {
+      window.VStarstrapMonet.apply(state.theme.seed, state.theme.scheme, state.theme.variant);
     }
     const btn = document.getElementById('schemeToggleBtn');
     if (btn) {
-      btn.innerHTML = `<span class="ico">${window.VStarStrapIcons.svg(state.theme.scheme === 'dark' ? 'sun' : 'moon')}</span>`;
+      btn.innerHTML = `<span class="ico">${window.VStarstrapIcons.svg(state.theme.scheme === 'dark' ? 'sun' : 'moon')}</span>`;
       btn.setAttribute('aria-label', state.theme.scheme === 'dark' ? '切换到浅色' : '切换到深色');
     }
   }
@@ -140,7 +140,7 @@
       else btn.removeAttribute('aria-current');
       btn.querySelector('.step-label').textContent = railLabels[idx];
       btn.querySelector('.step-badge').innerHTML = idx < state.step
-        ? `<span class="ico sm">${window.VStarStrapIcons.svg('check')}</span>`
+        ? `<span class="ico sm">${window.VStarstrapIcons.svg('check')}</span>`
         : String(idx + 1);
     });
 
@@ -175,13 +175,13 @@
       }
     }
     document.getElementById('welcomeSplitToggle').hidden = uninstallOnly;
-    document.getElementById('uninstallPath').textContent = installedPath || '未找到已安装的 VStarStrap';
+    document.getElementById('uninstallPath').textContent = installedPath || '未找到已安装的 VStarstrap';
     document.getElementById('welcomeSplitWrap').classList.toggle('danger', isUninstall);
     document.getElementById('welcomePrimaryBtn').innerHTML =
-      `<span class="ico">${window.VStarStrapIcons.svg(isUninstall ? 'trash' : 'download')}</span><span>${!isUninstall && installedPath ? '重新安装' : meta.primaryBtn}</span>`;
+      `<span class="ico">${window.VStarstrapIcons.svg(isUninstall ? 'trash' : 'download')}</span><span>${!isUninstall && installedPath ? '重新安装' : meta.primaryBtn}</span>`;
     document.getElementById('menuSwitchMode').innerHTML = isUninstall
-      ? `<span class="ico sm">${window.VStarStrapIcons.svg('download')}</span><span>切换到安装</span>`
-      : `<span class="ico sm">${window.VStarStrapIcons.svg('trash')}</span><span>卸载 VStarStrap</span>`;
+      ? `<span class="ico sm">${window.VStarstrapIcons.svg('download')}</span><span>切换到安装</span>`
+      : `<span class="ico sm">${window.VStarstrapIcons.svg('trash')}</span><span>卸载 VStarstrap</span>`;
 
     // Options
     document.getElementById('optionsInstallGroup').style.display = isUninstall ? 'none' : 'flex';
@@ -211,26 +211,26 @@
     if (state.step === 0) {
       bar.innerHTML = `
         <button type="button" class="m3-btn tonal" id="btnCustomize">
-          <span class="ico sm">${window.VStarStrapIcons.svg('tune')}</span>
+          <span class="ico sm">${window.VStarstrapIcons.svg('tune')}</span>
           <span>自定义</span>
         </button>`;
       document.getElementById('btnCustomize').addEventListener('click', () => goToStep(1));
     } else if (state.step === 1) {
       bar.innerHTML = `
         <button type="button" class="m3-btn surface" id="btnBack">
-          <span class="ico sm">${window.VStarStrapIcons.svg('arrowLeft')}</span>
+          <span class="ico sm">${window.VStarstrapIcons.svg('arrowLeft')}</span>
           <span>返回</span>
         </button>
         <button type="submit" form="stepOptions" class="m3-btn filled ${isUninstall ? 'danger' : ''}" id="btnRun">
           <span>${meta.startBtn}</span>
-          <span class="ico sm">${window.VStarStrapIcons.svg('arrowRight')}</span>
+          <span class="ico sm">${window.VStarstrapIcons.svg('arrowRight')}</span>
         </button>`;
       document.getElementById('btnBack').addEventListener('click', () => goToStep(0));
       document.getElementById('btnRun').disabled = isUninstall && !installedPath;
     } else if (state.step === 2) {
       bar.innerHTML = `
         <button type="button" class="m3-btn surface" id="btnCancel">
-          <span class="ico sm">${window.VStarStrapIcons.svg('close')}</span>
+          <span class="ico sm">${window.VStarstrapIcons.svg('close')}</span>
           <span>取消</span>
         </button>`;
       document.getElementById('btnCancel').addEventListener('click', () => cancelExecution());
@@ -267,7 +267,7 @@
         <div class="m3e-list-item">
           <div class="item-title">${label}</div>
           <span class="task-status-chip ${cls}">
-            ${cls === 'done' ? `<span class="ico sm">${window.VStarStrapIcons.svg('check')}</span>` : ''}
+            ${cls === 'done' ? `<span class="ico sm">${window.VStarstrapIcons.svg('check')}</span>` : ''}
             <span>${text}</span>
           </span>
         </div>`;
@@ -333,7 +333,7 @@
 
     document.getElementById('topbarTitle').focus();
     if (emit('start', getPayload())) {
-      window.VStarStrapInstallerAPI.fail('网页仅供预览，请打开 Windows 安装包执行此操作。');
+      window.VStarstrapInstallerAPI.fail('网页仅供预览，请打开 Windows 安装包执行此操作。');
     }
   }
 
@@ -448,7 +448,7 @@
     bindSwitch('swUnRestoreProto', v => state.uninstallOptions.restoreProtocol = v);
   }
 
-  window.VStarStrapInstallerAPI = {
+  window.VStarstrapInstallerAPI = {
     init({ options, installed, uninstallOnly: removal = false, version = '' } = {}) {
       if (options) Object.assign(state.options, options);
       installedPath = installed ? state.options.installPath : '';
@@ -535,6 +535,6 @@
     toast
   };
 
-  window.VStarStrapIcons.hydrate();
+  window.VStarstrapIcons.hydrate();
   applyTheme();
 })();

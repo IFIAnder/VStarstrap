@@ -26,7 +26,7 @@ fn auto_replay_without_menu() {
     context.config_mut().identifier = "com.vstarstrap.replaytest".into();
     let main = &mut context.config_mut().app.windows[0];
     main.url = tauri::WebviewUrl::External("about:blank".parse().unwrap());
-    main.title = "VStarStrap replay test".into();
+    main.title = "VStarstrap replay test".into();
     main.focus = false;
     main.transparent = false;
     main.center = false;
@@ -138,7 +138,7 @@ fn real_webview_lifetime() {
     context.config_mut().identifier = "com.vstarstrap.drawertest".into();
     let main = &mut context.config_mut().app.windows[0];
     main.url = tauri::WebviewUrl::External("about:blank".parse().unwrap());
-    main.title = "VStarStrap drawer test".into();
+    main.title = "VStarstrap drawer test".into();
     main.transparent = false;
     main.width = 960.;
     main.height = 720.;
@@ -430,7 +430,7 @@ fn check_island(app: &AppHandle, game: usize) {
     });
     let hwnd = visible().unwrap();
     let hud_window =
-        || unsafe { FindWindowW(windows_sys::core::w!("VStarStrapStatus"), std::ptr::null()) };
+        || unsafe { FindWindowW(windows_sys::core::w!("VStarstrapStatus"), std::ptr::null()) };
     until("clock HUD", || unsafe {
         let hud = hud_window();
         !hud.is_null() && IsWindowVisible(hud) != 0

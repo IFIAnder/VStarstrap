@@ -8,7 +8,7 @@ use std::{
 };
 
 fn asset(bytes: &[u8]) -> InstallerAsset {
-    let name = "VStarStrap_0.2.0-alpha_x64-setup.exe";
+    let name = "VStarstrap_0.2.0-alpha_x64-setup.exe";
     InstallerAsset {
         url: format!("{ASSET_BASE}/v0.2.0-alpha/{name}"),
         name: name.into(),

@@ -14,7 +14,7 @@ import { listen } from '@tauri-apps/api/event';
 
 const $ = id => document.getElementById(id);
 const desktop = Boolean(window.__TAURI_INTERNALS__);
-const { hydrate, svg } = window.VStarStrapIcons;
+const { hydrate, svg } = window.VStarstrapIcons;
 hydrate();
 let room, mixer, lastCaptureMessage, feedbackTimer, updateId = 0;
 let recordingStart, latestCapture, timer, iconRequest = 0, captureRevision = 0;
@@ -192,7 +192,7 @@ $('screenshot').addEventListener('click', async () => {
   $('screenshot').disabled = true;
   try {
     await invoke('overlay_action', { action: 'screenshot' });
-    feedback('截图已保存到「视频 / VStarStrap」');
+    feedback('截图已保存到「视频 / VStarstrap」');
   } catch (error) { fail(error); }
   finally { $('screenshot').disabled = false; }
 });

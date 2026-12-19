@@ -13,7 +13,7 @@ import { open, confirm } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 (function () {
-  const { svg: svgIcon, hydrate: hydrateIcons } = window.VStarStrapIcons;
+  const { svg: svgIcon, hydrate: hydrateIcons } = window.VStarstrapIcons;
 
   const PAGE_TITLES = {
     home: '概览',
@@ -307,7 +307,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   async function confirmAction(text) {
-    return isTauri ? confirm(text, { title: 'VStarStrap', kind: 'warning' }) : window.confirm(text);
+    return isTauri ? confirm(text, { title: 'VStarstrap', kind: 'warning' }) : window.confirm(text);
   }
 
   async function runOperation(event, payload) {
@@ -324,7 +324,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const handler = handlerKey ? handlers[handlerKey] : null;
     try {
       if (typeof handler === 'function') return await handler(payload);
-      if (!isTauri) throw new Error('请在 VStarStrap 桌面版中使用此功能');
+      if (!isTauri) throw new Error('请在 VStarstrap 桌面版中使用此功能');
       if (!state.desktopReady) throw new Error('桌面后端未就绪，请检查配置后重新打开');
 
       if (event === 'saveConfig' || event === 'launch') {
@@ -441,7 +441,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       ? new Date(state.playerAllowlistUpdatedAt).toLocaleDateString()
       : '本机允许列表';
     document.getElementById('engineAllowlistStatus').textContent =
-      `Player FastFlags 允许列表：${allowed.size} 项（${allowlistDate}）。VStarStrap 会尝试写入所有格式有效的设置，客户端可能忽略列表外的项。`;
+      `Player FastFlags 允许列表：${allowed.size} 项（${allowlistDate}）。VStarstrap 会尝试写入所有格式有效的设置，客户端可能忽略列表外的项。`;
   }
 
   function configureActivityRuntime() {
@@ -541,7 +541,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   function updateMonetHexes() {
     requestAnimationFrame(() => {
       document.querySelectorAll('#monetStrip .monet-cell').forEach(cell => {
-        const hex = window.VStarStrapMonet.readComputedHex(cell);
+        const hex = window.VStarstrapMonet.readComputedHex(cell);
         const out = cell.querySelector('.monet-hex');
         if (out && hex) out.textContent = hex;
       });
@@ -556,7 +556,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     themeEl.setAttribute('contrast', state.contrast || 'standard');
     themeEl.setAttribute('motion', state.theme.expressiveMotion ? 'expressive' : 'standard');
 
-    window.VStarStrapMonet.apply(state.theme.color, state.theme.scheme, state.theme.variant);
+    window.VStarstrapMonet.apply(state.theme.color, state.theme.scheme, state.theme.variant);
     overlay.sync();
 
     const isLight = state.theme.scheme === 'light';
@@ -1267,7 +1267,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       const pill = document.getElementById('topChannelText');
       pill.textContent = `${state.deployment.channel} · ${status}`;
       pill.title = pill.textContent;
-      document.getElementById('heroTitle').textContent = updatingPlayer ? '正在更新 Player' : launching ? '正在启动' : activityLabel ? '正在游玩' : clientStatus.studioRunning ? 'Roblox Studio 运行中' : clientStatus.playerRunning ? 'Roblox 正在运行' : state.desktopReady ? 'VStarStrap 已就绪' : 'VStarStrap';
+      document.getElementById('heroTitle').textContent = updatingPlayer ? '正在更新 Player' : launching ? '正在启动' : activityLabel ? '正在游玩' : clientStatus.studioRunning ? 'Roblox Studio 运行中' : clientStatus.playerRunning ? 'Roblox 正在运行' : state.desktopReady ? 'VStarstrap 已就绪' : 'VStarstrap';
     }
     document.querySelector('#splashPreviewBox .launch-sub').textContent = `更新渠道 · ${state.deployment.channel}`;
     renderDeploymentStatus();
@@ -1721,7 +1721,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     if (success) {
       showSnackbar(message, 'checkCircle');
       void tauri.call('scan_cache').then(items => {
-        if (items) window.VStarStrapAPI.setCacheItems(items);
+        if (items) window.VStarstrapAPI.setCacheItems(items);
       }).catch(() => {});
     }
   }
@@ -1738,7 +1738,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const sub = demo ? '未启动客户端' : started ? warnings.join('；') || '已检测到客户端进程' : error || '未能启动客户端';
     splash.finish({ success: started, cancelled, title, sub });
     if (started && !demo && isTauri) void tauri.call('scan_cache').then(items => {
-      if (items) window.VStarStrapAPI.setCacheItems(items);
+      if (items) window.VStarstrapAPI.setCacheItems(items);
     }).catch(() => {});
   }
 
@@ -1777,7 +1777,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const opening = splash.begin(mode);
     splash.progress({
       pct: 2, title: '正在准备启动', sub: '正在检查本地客户端与启动设置',
-      logLine: `[VStarStrap] launch ${mode} · ${state.deployment.channel}`
+      logLine: `[VStarstrap] launch ${mode} · ${state.deployment.channel}`
     });
     await opening;
     if (cancelRequested) return finishLaunch({ mode, error: '启动流程已取消' });
@@ -1907,7 +1907,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   async function checkAppUpdate(silent = false) {
     if (appUpdateBusy || !appRestart.hidden) return;
     if (!isTauri || !state.desktopReady) {
-      if (!silent) showSnackbar('请在 VStarStrap 桌面版中检查更新', 'alert');
+      if (!silent) showSnackbar('请在 VStarstrap 桌面版中检查更新', 'alert');
       return;
     }
     clearTimeout(retryTimer);
@@ -1918,13 +1918,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       const { release, staged, managed } = await tauri.call('check_app_update');
       appPill.textContent = `v${release.currentVersion}`;
       if (staged) {
-        appStatus.textContent = `v${release.latestVersion} 已就绪，退出 VStarStrap 时自动安装。`;
+        appStatus.textContent = `v${release.latestVersion} 已就绪，退出 VStarstrap 时自动安装。`;
         appCheck.hidden = true;
         appRestart.hidden = false;
         if (!launching) showSnackbar(appStatus.textContent, 'checkCircle');
       } else if (!release.updateAvailable) {
         appStatus.textContent = '已是最新版本。下次打开时自动检查。';
-        if (!silent) showSnackbar('VStarStrap 已是最新版本', 'checkCircle');
+        if (!silent) showSnackbar('VStarstrap 已是最新版本', 'checkCircle');
         retryDelay = 60_000;
       } else if (!managed) {
         appStatus.textContent = `发现 v${release.latestVersion}。当前副本未登记安装，不会自动替换。`;
@@ -2494,7 +2494,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const links = {
       aboutOriginalRepoBtn: 'https://github.com/Flowstrap/Flowstrap',
       aboutLicenseBtn: 'https://www.gnu.org/licenses/gpl-3.0.html',
-      aboutRepoBtn: 'https://github.com/IFIAnder/VStarStrap'
+      aboutRepoBtn: 'https://github.com/IFIAnder/VStarstrap'
     };
     for (const [id, url] of Object.entries(links)) {
       document.getElementById(id)?.addEventListener('click', () => { void openExternalUrl(url); });
@@ -2519,7 +2519,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   /* Expose clean API for Tauri / Electron / Custom Backend */
-  window.VStarStrapAPI = {
+  window.VStarstrapAPI = {
     getConfig,
     on(event, fn) {
       const map = {

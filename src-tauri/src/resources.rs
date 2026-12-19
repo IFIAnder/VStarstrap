@@ -41,7 +41,7 @@ struct ManagedFlags {
     applied: Map<String,Value>,
 }
 
-// Only undo a value if it is still the one written by VStarStrap. Restoring the
+// Only undo a value if it is still the one written by VStarstrap. Restoring the
 // previous journal is idempotent, even if the previous process was interrupted.
 pub fn flags(dir:&Path,backup:&Path,flags:&Value)->Result<Option<String>,String>{
     let path=dir.join("ClientSettings/ClientAppSettings.json");

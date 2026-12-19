@@ -53,7 +53,7 @@ pub struct RobloxUserProfile {
     pub display_name: Option<String>,
 }
 
-/// 进程内事件通知，供 Tauri / VStarStrap 订阅并驱动自定义灵动岛或 UI
+/// 进程内事件通知，供 Tauri / VStarstrap 订阅并驱动自定义灵动岛或 UI
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum LinkerEvent {

@@ -6,11 +6,11 @@
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/IFIAnder/VStarStrap.git"
+    "url": "https://github.com/IFIAnder/VStarstrap.git"
   },
-  "homepage": "https://github.com/IFIAnder/VStarStrap#readme",
+  "homepage": "https://github.com/IFIAnder/VStarstrap#readme",
   "bugs": {
-    "url": "https://github.com/IFIAnder/VStarStrap/issues"
+    "url": "https://github.com/IFIAnder/VStarstrap/issues"
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420",

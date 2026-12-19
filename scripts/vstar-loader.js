@@ -1,4 +1,4 @@
-// Adapted from the supplied VStarStrap loader. Only the live launch card owns
+// Adapted from the supplied VStarstrap loader. Only the live launch card owns
 // SVG ids and a frame clock; the settings thumbnail uses the static artwork.
 const beatDuration = 1.65;
 const radians = Math.PI / 180;

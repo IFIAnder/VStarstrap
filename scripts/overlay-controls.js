@@ -42,6 +42,6 @@ export function applyOverlayTheme(settings) {
     }
     theme.setAttribute('motion', settings.expressiveMotion === false ? 'standard' : 'expressive');
   }
-  window.VStarStrapMonet.apply(theme.getAttribute('color'), theme.getAttribute('scheme'), theme.getAttribute('variant'), false);
+  window.VStarstrapMonet.apply(theme.getAttribute('color'), theme.getAttribute('scheme'), theme.getAttribute('variant'), false);
   return theme.updateComplete;
 }
