@@ -11,9 +11,11 @@ mod image_tools;
 mod installer;
 mod launch_window;
 mod linker;
+mod notice;
 mod overlay;
 mod protocol;
 mod resources;
+mod tray;
 use chrono::Utc;
 use deployment::{normalize_channel, check_update_internal, Target};
 use reqwest::blocking::Client;
@@ -1094,15 +1096,28 @@ fn open_roblox_profile(user_id: u64) -> Result<(), String> {
 }
 
 /// Opens (or focuses) the separate Steam-style friends window.
+///
+/// The command is async on purpose: creating a WebView2 window from the main
+/// thread (where synchronous commands run on Windows, right inside the IPC
+/// callback) re-enters the WebView2 message loop and deadlocks, leaving the
+/// window blank and unresponsive. Running the builder on a worker thread lets
+/// Tauri dispatch the creation to the event loop, exactly like the overlay and
+/// island windows do.
 #[tauri::command]
-fn open_friends_window(app: AppHandle) -> Result<(), String> {
+async fn open_friends_window(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_friends_window_now(&app))
+        .await
+        .map_err(|error| format!("无法打开好友列表：{error}"))?
+}
+
+fn open_friends_window_now(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("friends") {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
         return Ok(());
     }
-    tauri::WebviewWindowBuilder::new(&app, "friends", tauri::WebviewUrl::App("friends.html".into()))
+    tauri::WebviewWindowBuilder::new(app, "friends", tauri::WebviewUrl::App("friends.html".into()))
         .title("VStarstrap. 好友列表")
         .inner_size(360.0, 640.0)
         .min_inner_size(320.0, 420.0)
@@ -1116,6 +1131,30 @@ fn open_friends_window(app: AppHandle) -> Result<(), String> {
         .build()
         .map_err(|e| format!("无法打开好友列表：{e}"))?;
     Ok(())
+}
+
+/// Creates or removes the tray icon at runtime. The setting itself lives in
+/// the config as `trayIcon`; this only applies it immediately.
+#[tauri::command]
+fn apply_tray(app: AppHandle, enabled: bool) -> Result<(), String> {
+    tray::sync(&app, enabled)
+}
+
+/// Sends the sample friend notification through the same path the watcher
+/// uses, so the settings toggle can be tried without waiting for a friend.
+#[tauri::command]
+fn preview_friend_notification(app: AppHandle) -> Result<(), String> {
+    account::preview_notification(&app)
+}
+
+#[tauri::command]
+fn notice_ready(app: AppHandle) -> Result<(), String> {
+    notice::ready(&app)
+}
+
+#[tauri::command]
+fn notice_done(app: AppHandle) -> Result<(), String> {
+    notice::done(&app)
 }
 
 #[tauri::command]
@@ -1345,6 +1384,10 @@ pub fn run() {
             friend_join,
             open_roblox_profile,
             open_friends_window,
+            apply_tray,
+            preview_friend_notification,
+            notice_ready,
+            notice_done,
             validate_fast_flags
         ]
     );
@@ -1357,17 +1400,41 @@ pub fn run() {
             overlay::setup(app)?;
             let handle=app.handle().clone();
             thread::spawn(move ||watch_clients(handle));
+            if let Err(error) = notice::build(app.handle()) {
+                eprintln!("{error}");
+            }
+            if tray::enabled(app.handle()) {
+                if let Err(error) = tray::sync(app.handle(), true) {
+                    eprintln!("{error}");
+                }
+            }
+            let notify = app.handle().clone();
+            thread::spawn(move || account::watch_notifications(notify));
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // With the tray icon enabled, closing the main window keeps
+            // VStarstrap running in the tray; the tray menu can quit for real.
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    if tray::enabled(window.app_handle()) {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                }
+            }
         })
         .invoke_handler(move |invoke| {
             let allowed = match invoke.message.webview_ref().label() {
                 "main" => !matches!(invoke.message.command(), "island_signal" | "save_overlay_layout" | "overlay_room_icon"),
                 "overlay" => matches!(invoke.message.command(), "overlay_snapshot" | "overlay_room_icon" | "overlay_audio" | "overlay_action" | "save_overlay_layout"),
                 "island" => invoke.message.command() == "island_signal",
-                "friends" => matches!(
-                    invoke.message.command(),
-                    "friends_snapshot" | "set_friend_pinned" | "friend_join" | "open_roblox_profile" | "load_backend_state"
-                ),
+                // The friends window is our own local page. It needs the window
+                // plugin (drag region, minimize/close) and events (launch results)
+                // in addition to the friend/account commands, so treat it like the
+                // main window instead of a game overlay.
+                "friends" => !matches!(invoke.message.command(), "island_signal" | "save_overlay_layout" | "overlay_room_icon"),
+                "notice" => matches!(invoke.message.command(), "notice_ready" | "notice_done" | "load_backend_state"),
                 _ => false,
             };
             if !allowed {
@@ -1681,6 +1748,10 @@ pub(crate) fn default_config() -> Value {
         "gameHistory": [],
         "gameStats": [],
         "friendsPinned": [],
+        "trayIcon": true,
+        "friendsNotify": true,
+        "friendsNotifyGameOnly": false,
+        "friendsNotifyInGameOnly": false,
         "backgrounds": {
             "ui": { "image": "", "fill": "auto", "blur": 0, "opacity": 100 },
             "launch": { "image": "", "fill": "auto", "blur": 0, "opacity": 100 }

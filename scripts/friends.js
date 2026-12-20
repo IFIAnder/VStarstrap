@@ -19,6 +19,7 @@ let snapshot = { profile: null, friends: [], pinned: [] };
 let joined = null;
 let menuTarget = null;
 let lastRefresh = 0;
+const groupsCollapsed = new Set();
 
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -47,6 +48,7 @@ function applyTheme(theme) {
     }
     el.setAttribute('motion', theme.expressiveMotion === false ? 'standard' : 'expressive');
   }
+  document.body.dataset.scheme = el.getAttribute('scheme') || 'dark';
   window.VStarstrapMonet.apply(el.getAttribute('color'), el.getAttribute('scheme'), el.getAttribute('variant'), false);
 }
 
@@ -85,29 +87,33 @@ function formatLastOnline(value) {
 
 function presenceText(friend) {
   const type = Number(friend.presenceType) || 0;
-  if (type === 2) return friend.gameName ? `正在游玩 ${friend.gameName}` : '正在游玩游戏';
+  if (type === 2) return friend.gameName || '正在游玩游戏';
   if (type === 3) return '在 Studio 中创作';
   if (type === 1) return '在线';
   const last = formatLastOnline(friend.lastOnline);
   return last ? `最后在线 ${last}` : '离线';
 }
 
-function dotClass(friend) {
-  const type = Number(friend.presenceType) || 0;
-  if (type === 2) return 'playing';
-  return type ? 'online' : 'offline';
+function gameIconMarkup(friend) {
+  if (Number(friend.presenceType) !== 2) return '';
+  if (!friend.gameIcon) {
+    return '<span class="friend-game-icon friend-game-icon-fallback" aria-hidden="true"><span class="ico sm" data-ico="gamepad"></span></span>';
+  }
+  return `<img class="friend-game-icon" src="${escapeHTML(friend.gameIcon)}" alt="" loading="lazy" data-friend-game-icon />`;
 }
 
 function cardHTML(friend) {
-  const playing = Number(friend.presenceType) === 2;
+  const type = Number(friend.presenceType) || 0;
+  const playing = type === 2;
   const pinned = isPinned(friend);
   const name = friend.displayName || friend.name || 'Roblox 用户';
-  const username = friend.name ? `@${friend.name}` : '';
+  const username = friend.name && friend.name !== name ? `@${friend.name}` : '';
   return `
-    <article class="friend-card${playing ? ' in-game' : ''}" data-friend-id="${Number(friend.userId)}" tabindex="0" title="${escapeHTML(`${name} ${username}`.trim())}">
-      <div class="friends-avatar-wrap">${avatarMarkup(friend)}<span class="friends-dot ${dotClass(friend)}"></span></div>
+    <article class="friend-card${playing ? ' in-game' : ''}" data-friend-id="${Number(friend.userId)}" data-presence="${type}" tabindex="0" title="${escapeHTML(`${name} ${username}`.trim())}">
+      ${gameIconMarkup(friend)}
+      <div class="friends-avatar-wrap">${avatarMarkup(friend)}</div>
       <div class="friend-copy">
-        <div class="friend-name">${pinned ? `<span class="friend-pin" aria-label="已置顶"><span class="ico sm">${svg('pin')}</span></span>` : ''}<span>${escapeHTML(name)}</span></div>
+        <div class="friend-name">${pinned ? `<span class="friend-pin" aria-label="已置顶"><span class="ico sm">${svg('pin')}</span></span>` : ''}<span class="friend-display">${escapeHTML(name)}</span>${username ? `<span class="friend-username">${escapeHTML(username)}</span>` : ''}</div>
         <div class="friend-sub">${escapeHTML(presenceText(friend))}</div>
       </div>
       ${playing ? `<button type="button" class="friend-join" data-friend-join="${Number(friend.userId)}"${joined === Number(friend.userId) ? ' disabled' : ''}>加入</button>` : ''}
@@ -135,7 +141,7 @@ function renderMe() {
     fallback.hidden = false;
     display.textContent = '未登录';
     user.textContent = '请在 VStarstrap 主窗口中登录 Roblox 账号';
-    dot.hidden = true;
+    if (dot) dot.hidden = true;
     return;
   }
   if (profile.avatarUrl) {
@@ -148,8 +154,10 @@ function renderMe() {
   }
   display.textContent = profile.displayName || profile.name || 'Roblox 用户';
   user.textContent = profile.name ? `@${profile.name}` : '';
-  dot.hidden = false;
-  dot.className = 'friends-dot online';
+  if (dot) {
+    dot.hidden = false;
+    dot.className = 'friends-dot online';
+  }
 }
 
 function renderGroup(prefix, friends) {
@@ -163,8 +171,15 @@ function renderGroup(prefix, friends) {
     return;
   }
   count.textContent = `（${friends.length}）`;
-  list.innerHTML = friends.map(cardHTML).join('');
-  hydrate(list);
+  const collapsed = groupsCollapsed.has(prefix);
+  list.innerHTML = collapsed ? '' : friends.map(cardHTML).join('');
+  list.hidden = collapsed;
+  const toggle = group.querySelector('.friends-group-toggle');
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    toggle.innerHTML = `<span class="ico sm">${svg(collapsed ? 'plus' : 'minus')}</span>`;
+  }
+  if (!collapsed) hydrate(list);
 }
 
 function renderEmpty(friends) {
@@ -306,11 +321,26 @@ function friendFor(element) {
 
 function bind() {
   $('friendsRefreshBtn').addEventListener('click', () => { void refresh(); });
+  const meAvatar = $('friendsAvatar');
+  meAvatar?.addEventListener('error', () => {
+    meAvatar.hidden = true;
+    const fallback = $('friendsAvatarFallback');
+    if (fallback) fallback.hidden = false;
+  });
   $('friendsMinimizeBtn').addEventListener('click', () => { void win?.minimize().catch(() => {}); });
+  $('friendsMaximizeBtn').addEventListener('click', () => { void win?.toggleMaximize().catch(() => {}); });
   $('friendsCloseBtn').addEventListener('click', () => { void win?.close().catch(() => {}); });
 
   const scroll = $('friendsScroll');
   scroll.addEventListener('click', event => {
+    const toggle = event.target.closest?.('[data-friends-collapse]');
+    if (toggle) {
+      const key = toggle.dataset.friendsCollapse;
+      if (groupsCollapsed.has(key)) groupsCollapsed.delete(key);
+      else groupsCollapsed.add(key);
+      render();
+      return;
+    }
     const join = event.target.closest?.('[data-friend-join]');
     if (join) {
       event.stopPropagation();
@@ -352,6 +382,8 @@ function bind() {
       img.hidden = true;
       const fallback = img.nextElementSibling;
       if (fallback) fallback.hidden = false;
+    } else if (img instanceof HTMLImageElement && img.hasAttribute('data-friend-game-icon')) {
+      img.hidden = true;
     }
   }, true);
   scroll.addEventListener('scroll', hideMenu, { passive: true });

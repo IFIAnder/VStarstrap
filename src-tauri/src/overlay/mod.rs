@@ -276,6 +276,29 @@ pub(crate) fn joined(app: &AppHandle, pid: u32, job: &str) {
     }
 }
 
+/// Shows the in-game banner for a friend coming online. Returns false when the
+/// overlay cannot present it right now (disabled or Player is not in front), so
+/// the caller can fall back to the desktop notification.
+pub(crate) fn friend_online(app: &AppHandle, name: &str, detail: &str, game: bool) -> bool {
+    #[cfg(windows)]
+    {
+        native::island::try_push(
+            app,
+            None,
+            native::island::Notice::FriendOnline {
+                name: name.to_owned(),
+                detail: detail.to_owned(),
+                game,
+            },
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, name, detail, game);
+        false
+    }
+}
+
 pub(crate) fn room(app: &AppHandle, next: Option<Room>) {
     let state = app.state::<Overlay>();
     let settings = lock(&state.settings);

@@ -88,6 +88,8 @@ pub struct FriendCard {
     /// Server instance (job) id, when the friend is playing.
     pub game_id: Option<String>,
     pub game_name: String,
+    /// Icon of the game the friend is currently playing (empty when unknown).
+    pub game_icon: String,
     pub last_online: Option<String>,
 }
 
@@ -535,37 +537,249 @@ fn game_names(client: &Client, cookie: &str, universes: &[u64]) -> HashMap<u64, 
     map
 }
 
-pub(crate) fn friends_snapshot(app: &AppHandle) -> Result<FriendsSnapshot, String> {
-    let account = load_account(app).ok_or_else(|| "请先登录 Roblox 账号".to_string())?;
-    let client = client()?;
-    let cookie = account.cookie.as_str();
+/// The friends endpoint only carries user ids for some accounts (the `name`
+/// and `displayName` fields come back empty), so resolve those in batches.
+fn user_names(client: &Client, cookie: &str, ids: &[u64]) -> HashMap<u64, (String, String)> {
+    let mut map = HashMap::new();
+    // The users endpoint accepts up to 200 ids per call and is rate limited
+    // (30 requests per minute), so 349 friends only take two calls. Retry a
+    // few times when the limit is hit instead of dropping a whole chunk.
+    for chunk in ids.chunks(200) {
+        let body = json!({"userIds": chunk}).to_string();
+        let mut parsed: Option<Value> = None;
+        for attempt in 0..4 {
+            let response = client
+                .post(format!("{USERS_API}/v1/users"))
+                .header(COOKIE, cookie)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+                .send();
+            let Ok(response) = response else { break };
+            let status = response.status().as_u16();
+            if status == 429 {
+                let header = |name: &str| {
+                    response
+                        .headers()
+                        .get(name)
+                        .and_then(|value| value.to_str().ok())
+                        .and_then(|value| value.trim().parse::<u64>().ok())
+                };
+                let wait = header("retry-after")
+                    .or_else(|| header("x-ratelimit-reset"))
+                    .unwrap_or(2u64.saturating_mul(attempt as u64 + 1))
+                    .clamp(1, 15);
+                thread::sleep(Duration::from_secs(wait));
+                continue;
+            }
+            if status == 200 {
+                parsed = response.json::<Value>().ok();
+            }
+            break;
+        }
+        let Some(parsed) = parsed else { continue };
+        for item in parsed["data"].as_array().into_iter().flatten() {
+            let Some(id) = item["id"].as_u64() else { continue };
+            let name = item["name"].as_str().unwrap_or_default().to_owned();
+            if name.is_empty() {
+                continue;
+            }
+            let display_name = item["displayName"]
+                .as_str()
+                .filter(|value| !value.is_empty())
+                .unwrap_or(&name)
+                .to_owned();
+            map.insert(id, (name, display_name));
+        }
+    }
+    map
+}
+
+/// Cached user names keyed by user id, so opening the friends window does not
+/// have to re-fetch every name (the users endpoint allows 30 calls a minute).
+fn load_name_cache(app: &AppHandle) -> HashMap<u64, (String, String)> {
+    let Ok(path) = data_dir(app).map(|dir| dir.join("friend-names.json")) else {
+        return HashMap::new();
+    };
+    let Ok(text) = fs::read_to_string(&path) else { return HashMap::new() };
+    let Ok(value) = serde_json::from_str::<Value>(&text) else { return HashMap::new() };
+    value
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(key, item)| {
+            let id = key.parse::<u64>().ok()?;
+            let name = item["name"].as_str().filter(|name| !name.is_empty())?.to_owned();
+            let display = item["displayName"]
+                .as_str()
+                .filter(|value| !value.is_empty())
+                .unwrap_or(&name)
+                .to_owned();
+            Some((id, (name, display)))
+        })
+        .collect()
+}
+
+fn save_name_cache(app: &AppHandle, cache: &HashMap<u64, (String, String)>) {
+    let Ok(path) = data_dir(app).map(|dir| dir.join("friend-names.json")) else { return };
+    let value = Value::Object(
+        cache
+            .iter()
+            .map(|(id, (name, display))| (id.to_string(), json!({"name": name, "displayName": display})))
+            .collect(),
+    );
+    if let Ok(text) = serde_json::to_string(&value) {
+        let _ = fs::write(&path, text);
+    }
+}
+
+fn game_icons(client: &Client, cookie: &str, universes: &[u64]) -> HashMap<u64, String> {
+    let mut map = HashMap::new();
+    for chunk in universes.chunks(50) {
+        let joined = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let Ok(response) = client
+            .get(format!(
+                "{THUMB_API}/v1/games/icons?universeIds={joined}&returnPolicy=PlaceHolder&size=150x150&format=Png&isCircular=false"
+            ))
+            .header(COOKIE, cookie)
+            .send()
+        else {
+            continue;
+        };
+        if !response.status().is_success() {
+            continue;
+        }
+        let Ok(parsed) = response.json::<Value>() else { continue };
+        for item in parsed["data"].as_array().into_iter().flatten() {
+            if item["state"].as_str() != Some("Completed") {
+                continue;
+            }
+            let (Some(id), Some(url)) = (item["targetId"].as_u64(), item["imageUrl"].as_str()) else {
+                continue;
+            };
+            if url.starts_with("https://") {
+                map.insert(id, url.to_owned());
+            }
+        }
+    }
+    map
+}
+
+/// The friends page lists up to 1,000 connections through the paginated
+/// `friends/find` feed; the legacy list endpoint stops at 200.
+fn friend_ids(client: &Client, cookie: &str, user_id: u64) -> Result<Vec<u64>, String> {
+    match friend_ids_paged(client, cookie, user_id) {
+        Ok(ids) => Ok(ids),
+        Err(error) if error.contains("登录已失效") => Err(error),
+        Err(error) => friend_ids_legacy(client, cookie, user_id).map_err(|_| error),
+    }
+}
+
+fn friend_ids_paged(client: &Client, cookie: &str, user_id: u64) -> Result<Vec<u64>, String> {
+    let mut ids: Vec<u64> = Vec::new();
+    let mut seen: HashSet<u64> = HashSet::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..32 {
+        let mut url = format!("{FRIENDS_API}/v1/users/{user_id}/friends/find?limit=50&userSort=2");
+        if let Some(value) = &cursor {
+            url.push_str("&cursor=");
+            url.push_str(&encode_query(value));
+        }
+        let response = client.get(&url).header(COOKIE, cookie).send().map_err(network_error)?;
+        let status = response.status().as_u16();
+        if matches!(status, 401 | 403) {
+            return Err("登录已失效，请重新登录 Roblox 账号".into());
+        }
+        if status != 200 {
+            return Err(format!("获取好友列表失败（HTTP {status}）"));
+        }
+        let body: Value = response.json().map_err(|e| format!("无法解析好友列表：{e}"))?;
+        for item in body["PageItems"].as_array().into_iter().flatten() {
+            if let Some(id) = item["id"].as_u64().filter(|&id| id > 0) {
+                if seen.insert(id) {
+                    ids.push(id);
+                }
+            }
+        }
+        cursor = body["NextCursor"].as_str().filter(|value| !value.is_empty()).map(str::to_owned);
+        if cursor.is_none() {
+            break;
+        }
+    }
+    Ok(ids)
+}
+
+fn friend_ids_legacy(client: &Client, cookie: &str, user_id: u64) -> Result<Vec<u64>, String> {
     let response = client
-        .get(format!("{FRIENDS_API}/v1/users/{}/friends", account.user_id))
+        .get(format!("{FRIENDS_API}/v1/users/{user_id}/friends?limit=200"))
         .header(COOKIE, cookie)
         .send()
         .map_err(network_error)?;
     let status = response.status().as_u16();
     if matches!(status, 401 | 403) {
-        let _ = forget_account(app);
         return Err("登录已失效，请重新登录 Roblox 账号".into());
     }
     if status != 200 {
         return Err(format!("获取好友列表失败（HTTP {status}）"));
     }
     let body: Value = response.json().map_err(|e| format!("无法解析好友列表：{e}"))?;
-    let mut friends: Vec<(u64, String, String)> = Vec::new();
-    for item in body["data"].as_array().into_iter().flatten() {
-        let Some(id) = item["id"].as_u64().filter(|&id| id > 0) else { continue };
-        let name = item["name"].as_str().unwrap_or_default().to_owned();
-        let display_name = item["displayName"].as_str().filter(|value| !value.is_empty()).unwrap_or(&name).to_owned();
-        friends.push((id, name, display_name));
+    Ok(body["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item["id"].as_u64().filter(|&id| id > 0))
+        .collect())
+}
+
+fn encode_query(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
     }
-    let ids: Vec<u64> = friends.iter().map(|(id, _, _)| *id).collect();
+    out
+}
+
+pub(crate) fn friends_snapshot(app: &AppHandle) -> Result<FriendsSnapshot, String> {
+    let account = load_account(app).ok_or_else(|| "请先登录 Roblox 账号".to_string())?;
+    let client = client()?;
+    let cookie = account.cookie.as_str();
+    let ids = match friend_ids(&client, cookie, account.user_id) {
+        Ok(ids) => ids,
+        Err(error) => {
+            if error.contains("登录已失效") {
+                let _ = forget_account(app);
+            }
+            return Err(error);
+        }
+    };
+    let mut names = load_name_cache(app);
+    let missing: Vec<u64> = ids.iter().copied().filter(|id| !names.contains_key(id)).collect();
+    if !missing.is_empty() {
+        let fetched = user_names(&client, cookie, &missing);
+        if !fetched.is_empty() {
+            names.extend(fetched);
+            save_name_cache(app, &names);
+        }
+    }
+    let friends: Vec<(u64, String, String)> = ids
+        .iter()
+        .map(|&id| {
+            let (name, display_name) = names
+                .get(&id)
+                .cloned()
+                .unwrap_or_else(|| (format!("user{id}"), format!("user{id}")));
+            (id, name, display_name)
+        })
+        .collect();
     let presences = presence(&client, cookie, &ids);
     let mut universes: Vec<u64> = presences.values().filter_map(|item| item.universe_id).collect();
     universes.sort_unstable();
     universes.dedup();
     let games = game_names(&client, cookie, &universes);
+    let icons = game_icons(&client, cookie, &universes);
     let images = avatars(&client, &ids);
     let pinned = pinned_friends(app);
     let cards = friends
@@ -576,6 +790,14 @@ pub(crate) fn friends_snapshot(app: &AppHandle) -> Result<FriendsSnapshot, Strin
                 .universe_id
                 .and_then(|universe| games.get(&universe).cloned())
                 .unwrap_or_else(|| state.last_location.clone());
+            let game_icon = if state.presence_type == 2 {
+                state
+                    .universe_id
+                    .and_then(|universe| icons.get(&universe).cloned())
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
             FriendCard {
                 user_id: id,
                 name,
@@ -587,6 +809,7 @@ pub(crate) fn friends_snapshot(app: &AppHandle) -> Result<FriendsSnapshot, Strin
                 universe_id: state.universe_id,
                 game_id: state.game_id,
                 game_name,
+                game_icon,
                 last_online: state.last_online,
             }
         })
@@ -820,6 +1043,147 @@ mod dpapi {
     pub(super) fn unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
         run(data, false)
     }
+}
+
+/// Watches friend presence in the background and raises a desktop toast, or
+/// the in-game banner when Player is in front, as friends come online or start
+/// playing. The polling interval keeps the presence API well under its limit.
+pub(crate) fn watch_notifications(app: AppHandle) {
+    const POLL: Duration = Duration::from_secs(20);
+    let mut previous: HashMap<u64, (u8, Option<u64>)> = HashMap::new();
+    let mut last_user: u64 = 0;
+    loop {
+        thread::sleep(POLL);
+        let Ok(config) = read_config(&app) else { continue };
+        let notify = config["friendsNotify"].as_bool().unwrap_or(true);
+        if !notify {
+            previous.clear();
+            continue;
+        }
+        let game_only = config["friendsNotifyGameOnly"].as_bool().unwrap_or(false);
+        let in_game_only = config["friendsNotifyInGameOnly"].as_bool().unwrap_or(false);
+        let Some(account) = load_account(&app) else {
+            previous.clear();
+            last_user = 0;
+            continue;
+        };
+        if account.user_id != last_user {
+            previous.clear();
+            last_user = account.user_id;
+        }
+        let Ok(client) = client() else { continue };
+        let cookie = account.cookie.as_str();
+        let Ok(ids) = friend_ids(&client, cookie, account.user_id) else { continue };
+        if ids.is_empty() {
+            previous.clear();
+            continue;
+        }
+        let presences = presence(&client, cookie, &ids);
+        let mut events: Vec<(u64, bool, Option<u64>)> = Vec::new();
+        for &id in &ids {
+            let state = presences.get(&id);
+            let kind = state.map(|s| s.presence_type).unwrap_or(0);
+            let universe = state.and_then(|s| s.universe_id);
+            if let Some(&(old, _)) = previous.get(&id) {
+                let in_game = kind == 2;
+                let online = kind >= 1;
+                if in_game && old != 2 {
+                    events.push((id, true, universe));
+                } else if online && old < 1 {
+                    events.push((id, false, None));
+                }
+            }
+        }
+        previous = ids
+            .iter()
+            .map(|&id| {
+                let state = presences.get(&id);
+                (
+                    id,
+                    (
+                        state.map(|s| s.presence_type).unwrap_or(0),
+                        state.and_then(|s| s.universe_id),
+                    ),
+                )
+            })
+            .collect();
+        if events.is_empty() {
+            continue;
+        }
+        if game_only {
+            events.retain(|(_, game, _)| *game);
+        }
+        if events.is_empty() {
+            continue;
+        }
+        let playing = activity::running(Target::Player.exe())
+            .map(|list| !list.is_empty())
+            .unwrap_or(false);
+        if in_game_only && !playing {
+            continue;
+        }
+        let event_ids: Vec<u64> = events.iter().map(|(id, _, _)| *id).collect();
+        let names = user_names(&client, cookie, &event_ids);
+        let avatars_map = avatars(&client, &event_ids);
+        let mut universes: Vec<u64> = events.iter().filter_map(|(_, _, u)| *u).collect();
+        universes.sort_unstable();
+        universes.dedup();
+        let games = game_names(&client, cookie, &universes);
+        for (id, game, universe) in events {
+            let (name, display) = names
+                .get(&id)
+                .cloned()
+                .unwrap_or_else(|| (format!("user{id}"), format!("user{id}")));
+            let detail = if game {
+                match universe.and_then(|value| games.get(&value).cloned()) {
+                    Some(title) if !title.is_empty() => format!("正在玩 {title}"),
+                    _ => "开始玩游戏".to_string(),
+                }
+            } else {
+                format!("@{name}")
+            };
+            let title = if game {
+                format!("{display} 开始游戏")
+            } else {
+                format!("{display} 上线了")
+            };
+            if playing && crate::overlay::friend_online(&app, &display, &detail, game) {
+                continue;
+            }
+            crate::notice::toast(
+                &app,
+                json!({
+                    "title": title,
+                    "detail": detail,
+                    "badge": "好友",
+                    "kind": if game { "game" } else { "online" },
+                    "avatar": avatars_map.get(&id).cloned().unwrap_or_default(),
+                }),
+            );
+        }
+    }
+}
+
+/// Lays out the same notification the watcher would send, for the settings
+/// preview button.
+pub(crate) fn preview_notification(app: &AppHandle) -> Result<(), String> {
+    let playing = activity::running(Target::Player.exe())
+        .map(|list| !list.is_empty())
+        .unwrap_or(false);
+    if playing && crate::overlay::friend_online(app, "示例好友", "正在玩 KILLSTREAK", true) {
+        return Ok(());
+    }
+    crate::notice::toast(
+        app,
+        json!({
+            "title": "示例好友 开始游戏",
+            "detail": "正在玩 KILLSTREAK",
+            "badge": "好友",
+            "kind": "game",
+            "avatar": "",
+        }),
+    );
+    Ok(())
 }
 
 #[cfg(test)]

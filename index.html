@@ -560,6 +560,49 @@
                 </div>
                 <div class="m3e-list" id="customAppsList"></div>
               </div>
+
+              <div class="group-wrap">
+                <h2 class="group-heading">托盘与好友通知</h2>
+                <div class="m3e-list">
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title" id="trayIconLabel">系统托盘图标</div>
+                      <div class="item-desc" id="trayIconDesc">默认开启。开启后关闭主窗口会最小化到系统托盘，VStarstrap. 继续在后台接收好友通知；关闭后点击关闭按钮将直接退出。</div>
+                    </div>
+                    <m3e-switch id="swTrayIcon" aria-labelledby="trayIconLabel" aria-describedby="trayIconDesc" icons="selected" checked></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title" id="friendNotifyLabel">好友上线通知</div>
+                      <div class="item-desc" id="friendNotifyDesc">需要登录 Roblox 账号并保持启动器运行。不在游戏中时在屏幕右下角显示通知；在游戏中时改用屏幕顶部横幅。</div>
+                    </div>
+                    <m3e-switch id="swFriendNotify" aria-labelledby="friendNotifyLabel" aria-describedby="friendNotifyDesc" icons="selected" checked></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">仅好友开始游戏时提示</div>
+                      <div class="item-desc">忽略好友单纯上线，只有好友进入游戏或加入服务器时才提醒。</div>
+                    </div>
+                    <m3e-switch id="swFriendNotifyGameOnly" icons="selected"></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">仅在游戏内提示</div>
+                      <div class="item-desc">只在游玩 Roblox 时用顶部横幅提醒，不在桌面右下角弹出通知。</div>
+                    </div>
+                    <m3e-switch id="swFriendNotifyInGameOnly" icons="selected"></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">预览通知</div>
+                      <div class="item-desc">发送一条示例提醒，确认通知出现的位置与样式。</div>
+                    </div>
+                    <m3e-button variant="tonal" id="previewFriendNotifyBtn">
+                      <span class="ico sm" slot="icon" data-ico="users"></span>预览
+                    </m3e-button>
+                  </div>
+                </div>
+              </div>
             </section>
 
             <!-- PAGE 3: ENGINE -->

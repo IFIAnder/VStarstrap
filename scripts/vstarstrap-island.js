@@ -28,6 +28,16 @@ function describe(notice) {
       const badge = accepted ? '已自动通过' : type === 'friend_request_sent' ? '已发送' : '待处理';
       return { icon: accepted ? 'check' : 'personAdd', title: '好友申请', sub: username, badge, dwell: 3200 };
     }
+    case 'friend_online': {
+      const name = notice.name || '好友';
+      return {
+        icon: 'users',
+        title: notice.game ? `${name} 开始游戏` : `${name} 上线了`,
+        sub: notice.detail || '',
+        badge: '好友',
+        dwell: 3200
+      };
+    }
   }
 }
 

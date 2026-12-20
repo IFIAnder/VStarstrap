@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "notice",
+  "description": "Desktop notification window: event listener only",
+  "windows": ["notice"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

@@ -125,6 +125,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     activeProfile: '',
     toolsView: 'home',
     launcherAutoUpdate: true,
+    trayIcon: true,
+    friendsNotify: true,
+    friendsNotifyGameOnly: false,
+    friendsNotifyInGameOnly: false,
     backgrounds: {
       ui: { image: '', fill: 'auto', blur: 0, opacity: 100 },
       launch: { image: '', fill: 'auto', blur: 0, opacity: 100 }
@@ -564,6 +568,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     next.images = clone(DEFAULT_STATE.images);
     next.toolsView = 'home';
     next.launcherAutoUpdate = config?.launcherAutoUpdate !== false;
+    next.trayIcon = config?.trayIcon !== false;
+    next.friendsNotify = config?.friendsNotify !== false;
+    next.friendsNotifyGameOnly = config?.friendsNotifyGameOnly === true;
+    next.friendsNotifyInGameOnly = config?.friendsNotifyInGameOnly === true;
     next.backgrounds = {
       ui: normalizeBackground(next.backgrounds?.ui),
       launch: normalizeBackground(next.backgrounds?.launch)
@@ -3372,6 +3380,14 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     selectSegment('fpsPresetChips', segment => Number(segment.dataset.fps) === Number(fps));
   }
 
+  function syncFriendNotifyControls() {
+    const enabled = state.friendsNotify !== false;
+    for (const id of ['swFriendNotifyGameOnly', 'swFriendNotifyInGameOnly', 'previewFriendNotifyBtn']) {
+      const el = document.getElementById(id);
+      if (el) el.disabled = !enabled;
+    }
+  }
+
   function syncControls() {
     document.getElementById('discordAppId').value = state.integrations.discordAppId;
     applyIntegrationCapabilities();
@@ -3395,6 +3411,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('selChannel').value = state.deployment.channel;
     setSwitchState(document.getElementById('swAutoUpdate'), state.deployment.autoUpdate);
     setSwitchState(document.getElementById('swAppAutoUpdate'), state.launcherAutoUpdate !== false);
+    setSwitchState(document.getElementById('swTrayIcon'), state.trayIcon !== false);
+    setSwitchState(document.getElementById('swFriendNotify'), state.friendsNotify !== false);
+    setSwitchState(document.getElementById('swFriendNotifyGameOnly'), state.friendsNotifyGameOnly === true);
+    setSwitchState(document.getElementById('swFriendNotifyInGameOnly'), state.friendsNotifyInGameOnly === true);
+    syncFriendNotifyControls();
     if (state.launcherAutoUpdate === false && !appUpdateBusy && appRestart.hidden) {
       appStatus.textContent = '自动更新已关闭，可随时手动检查启动器更新。';
     }
@@ -3690,6 +3711,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       profiles: clone(state.profiles),
       activeProfile: state.activeProfile || '',
       launcherAutoUpdate: state.launcherAutoUpdate !== false,
+      trayIcon: state.trayIcon !== false,
+      friendsNotify: state.friendsNotify !== false,
+      friendsNotifyGameOnly: state.friendsNotifyGameOnly === true,
+      friendsNotifyInGameOnly: state.friendsNotifyInGameOnly === true,
       backgrounds: {
         ui: normalizeBackground(state.backgrounds?.ui),
         launch: normalizeBackground(state.backgrounds?.launch)
@@ -4339,6 +4364,34 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       markDirty(true);
     });
     document.getElementById('fetchVersionsBtn')?.addEventListener('click', () => void fetchRobloxVersions());
+    document.getElementById('swTrayIcon')?.addEventListener('change', e => {
+      state.trayIcon = getSwitchState(e.target);
+      if (isTauri) {
+        void tauri.call('apply_tray', { enabled: state.trayIcon }).catch(error => showSnackbar(`无法切换托盘图标：${error}`, 'alert'));
+      }
+      showSnackbar(state.trayIcon ? '已启用系统托盘图标，关闭主窗口时将最小化到托盘' : '已关闭系统托盘图标，关闭主窗口时将直接退出');
+      markDirty(true);
+    });
+    document.getElementById('swFriendNotify')?.addEventListener('change', e => {
+      state.friendsNotify = getSwitchState(e.target);
+      syncFriendNotifyControls();
+      markDirty(true);
+    });
+    document.getElementById('swFriendNotifyGameOnly')?.addEventListener('change', e => {
+      state.friendsNotifyGameOnly = getSwitchState(e.target);
+      markDirty(true);
+    });
+    document.getElementById('swFriendNotifyInGameOnly')?.addEventListener('change', e => {
+      state.friendsNotifyInGameOnly = getSwitchState(e.target);
+      markDirty(true);
+    });
+    document.getElementById('previewFriendNotifyBtn')?.addEventListener('click', () => {
+      if (!isTauri) {
+        showSnackbar('请在 VStarstrap 桌面版中预览通知', 'alert');
+        return;
+      }
+      void tauri.call('preview_friend_notification').catch(error => showSnackbar(`无法预览通知：${error}`, 'alert'));
+    });
     document.getElementById('selVersionTarget')?.addEventListener('change', e => {
       versionTarget = e.target.value === 'studio' ? 'studio' : 'player';
       renderCustomVersionUI();

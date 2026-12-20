@@ -12,14 +12,12 @@
 <body class="friends-body">
   <m3e-theme id="appTheme" color="#C9B6F2" scheme="dark" variant="vibrant" contrast="standard" motion="expressive" strong-focus>
     <header class="friends-titlebar" data-tauri-drag-region>
-      <span class="friends-mark" aria-hidden="true"></span>
-      <span class="friends-title" data-tauri-drag-region>好友列表</span>
       <div class="friends-window-actions">
-        <m3e-icon-button id="friendsRefreshBtn" aria-label="刷新好友列表" title="刷新好友列表">
-          <span class="ico sm" data-ico="refresh"></span>
-        </m3e-icon-button>
         <m3e-icon-button id="friendsMinimizeBtn" aria-label="最小化" title="最小化">
           <span class="ico sm" data-ico="windowMinimize"></span>
+        </m3e-icon-button>
+        <m3e-icon-button id="friendsMaximizeBtn" aria-label="最大化" title="最大化">
+          <span class="ico sm" data-ico="windowMaximize"></span>
         </m3e-icon-button>
         <m3e-icon-button id="friendsCloseBtn" aria-label="关闭" title="关闭">
           <span class="ico sm" data-ico="close"></span>
@@ -29,10 +27,9 @@
 
     <div class="friends-layout">
       <section class="friends-me" id="friendsMe" aria-label="当前账号">
-        <div class="friends-avatar-wrap">
-          <img class="friends-avatar" id="friendsAvatar" alt="" width="44" height="44" hidden />
+        <div class="friends-avatar-wrap friends-me-avatar">
+          <img class="friends-avatar" id="friendsAvatar" alt="" width="48" height="48" hidden />
           <span class="friends-avatar-fallback" id="friendsAvatarFallback" aria-hidden="true"><span class="ico" data-ico="user"></span></span>
-          <span class="friends-dot online" id="friendsMeDot" hidden></span>
         </div>
         <div class="friends-me-copy">
           <strong id="friendsDisplayName">未登录</strong>
@@ -40,28 +37,43 @@
         </div>
       </section>
 
-      <div class="friends-tabs" role="tablist" aria-label="好友列表视图">
-        <button type="button" class="friends-tab active" role="tab" aria-selected="true" data-friends-tab="friends">好友</button>
+      <div class="friends-tabs">
+        <span class="friends-tab-title" role="heading" aria-level="2">好友</span>
         <span class="friends-tabs-hint" id="friendsCountHint"></span>
+        <m3e-icon-button id="friendsRefreshBtn" aria-label="刷新好友列表" title="刷新好友列表" class="friends-refresh">
+          <span class="ico sm" data-ico="refresh"></span>
+        </m3e-icon-button>
       </div>
 
       <div class="friends-note" id="friendsNote" role="status" aria-live="polite" hidden></div>
 
       <div class="friends-scroll" id="friendsScroll">
         <section class="friends-group" id="friendsPinnedGroup" aria-labelledby="friendsPinnedTitle" hidden>
-          <h2 class="friends-group-title" id="friendsPinnedTitle">置顶<span class="friends-group-count" id="friendsPinnedCount"></span></h2>
+          <div class="friends-group-head">
+            <h2 class="friends-group-title" id="friendsPinnedTitle"><span class="friends-group-count" id="friendsPinnedCount"></span>置顶</h2>
+            <button type="button" class="friends-group-toggle" data-friends-collapse="Pinned" aria-expanded="true" aria-label="折叠置顶"><span class="ico sm" data-ico="minus"></span></button>
+          </div>
           <div class="friends-cards" id="friendsPinnedList"></div>
         </section>
         <section class="friends-group" id="friendsPlayingGroup" aria-labelledby="friendsPlayingTitle" hidden>
-          <h2 class="friends-group-title" id="friendsPlayingTitle">游戏中<span class="friends-group-count" id="friendsPlayingCount"></span></h2>
+          <div class="friends-group-head">
+            <h2 class="friends-group-title" id="friendsPlayingTitle"><span class="friends-group-count" id="friendsPlayingCount"></span>游戏中</h2>
+            <button type="button" class="friends-group-toggle" data-friends-collapse="Playing" aria-expanded="true" aria-label="折叠游戏中"><span class="ico sm" data-ico="minus"></span></button>
+          </div>
           <div class="friends-cards" id="friendsPlayingList"></div>
         </section>
         <section class="friends-group" id="friendsOnlineGroup" aria-labelledby="friendsOnlineTitle" hidden>
-          <h2 class="friends-group-title" id="friendsOnlineTitle">在线好友<span class="friends-group-count" id="friendsOnlineCount"></span></h2>
+          <div class="friends-group-head">
+            <h2 class="friends-group-title" id="friendsOnlineTitle"><span class="friends-group-count" id="friendsOnlineCount"></span>在线好友</h2>
+            <button type="button" class="friends-group-toggle" data-friends-collapse="Online" aria-expanded="true" aria-label="折叠在线好友"><span class="ico sm" data-ico="minus"></span></button>
+          </div>
           <div class="friends-cards" id="friendsOnlineList"></div>
         </section>
         <section class="friends-group" id="friendsOfflineGroup" aria-labelledby="friendsOfflineTitle" hidden>
-          <h2 class="friends-group-title" id="friendsOfflineTitle">离线好友<span class="friends-group-count" id="friendsOfflineCount"></span></h2>
+          <div class="friends-group-head">
+            <h2 class="friends-group-title" id="friendsOfflineTitle"><span class="friends-group-count" id="friendsOfflineCount"></span>离线好友</h2>
+            <button type="button" class="friends-group-toggle" data-friends-collapse="Offline" aria-expanded="true" aria-label="折叠离线好友"><span class="ico sm" data-ico="minus"></span></button>
+          </div>
           <div class="friends-cards" id="friendsOfflineList"></div>
         </section>
         <div class="friends-empty" id="friendsEmpty" hidden></div>

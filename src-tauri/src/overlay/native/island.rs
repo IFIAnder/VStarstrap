@@ -24,6 +24,8 @@ pub(in crate::overlay) enum Notice {
     FriendRequestSent { username: String },
     FriendRequestReceived { username: String },
     FriendRequestAccepted { username: String },
+    /// A Roblox friend came online (or started playing) while Player is in front.
+    FriendOnline { name: String, detail: String, game: bool },
 }
 
 impl Notice {
@@ -72,32 +74,40 @@ pub(in crate::overlay) fn enqueue(app: &AppHandle, event: &LinkerEvent) {
 }
 
 pub(in crate::overlay) fn push(app: &AppHandle, source: Option<Player>, notice: Notice) {
+    let _ = try_push(app, source, notice);
+}
+
+/// Like [`push`], but reports whether the notice was queued so callers can
+/// fall back to another surface when the game banner cannot be shown.
+pub(in crate::overlay) fn try_push(app: &AppHandle, source: Option<Player>, notice: Notice) -> bool {
     let state = app.state::<Overlay>();
     if !state.ready.load(Ordering::Acquire) || !lock(&state.settings).prefs.enabled {
-        return;
+        return false;
     }
     let Some(target) = *lock(&state.target) else {
-        return;
+        return false;
     };
     if source.is_some_and(|p| p != target) || !target.valid() {
-        return;
+        return false;
     }
     if !target.foreground(app) {
-        return;
+        return false;
     }
     // Never replay notifications collected on the desktop when the user
     // returns to Player. The main window receives all events independently.
     let player = lock(&state.target);
     if *player != Some(target) {
-        return;
+        return false;
     }
     let mut queue = lock(&state.notices);
-    if queue.len() < 256 {
-        queue.push_back(notice);
+    if queue.len() >= 256 {
+        return false;
     }
+    queue.push_back(notice);
     drop(queue);
     drop(player);
     notify(app, UPDATE);
+    true
 }
 
 pub(in crate::overlay) fn signal(window: &WebviewWindow, signal: &str) -> Result<(), String> {

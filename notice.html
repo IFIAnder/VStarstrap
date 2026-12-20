@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VStarstrap. 通知</title>
+  <link rel="icon" href="/brand/vstarstrap-dark.svg">
+  <link rel="stylesheet" href="./styles/tokens.css">
+  <link rel="stylesheet" href="./styles/notice.css">
+</head>
+<body class="notice-body">
+  <m3e-theme id="appTheme" color="#C9B6F2" scheme="dark" variant="vibrant" contrast="standard" motion="expressive">
+    <div class="notice-card" id="noticeCard" data-phase="idle" hidden>
+      <img class="notice-avatar" id="noticeAvatar" alt="" hidden />
+      <span class="notice-avatar-fallback" id="noticeAvatarFallback" aria-hidden="true"><span class="ico" data-ico="user"></span></span>
+      <div class="notice-copy">
+        <div class="notice-title" id="noticeTitle"></div>
+        <div class="notice-detail" id="noticeDetail"></div>
+      </div>
+      <div class="notice-badge" id="noticeBadge"></div>
+    </div>
+  </m3e-theme>
+  <script type="module" src="./scripts/notice.js"></script>
+</body>
+</html>
