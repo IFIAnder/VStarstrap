@@ -12,6 +12,11 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 mod audio;
 #[cfg(windows)]
 mod capture;
+/// Shared FFmpeg lookup for other tool modules (audio conversion, ...).
+#[cfg(windows)]
+pub(crate) fn ffmpeg_executable() -> Result<std::path::PathBuf, String> {
+    capture::ffmpeg_executable()
+}
 #[cfg(windows)]
 mod hud;
 #[cfg(windows)]

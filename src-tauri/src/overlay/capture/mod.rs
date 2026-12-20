@@ -1,6 +1,10 @@
 //! One producer shared by continuous recording and the in-memory replay ring.
 //! Only a confirmed Player window can start capture. Saving never starts it.
 mod ffmpeg;
+/// Shared FFmpeg lookup for other tool modules (audio conversion, ...).
+pub(super) fn ffmpeg_executable() -> Result<PathBuf, String> {
+    ffmpeg::executable()
+}
 mod ring;
 use super::{
     audio,

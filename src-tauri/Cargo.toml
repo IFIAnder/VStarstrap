@@ -1,6 +1,6 @@
 [package]
 name = "vstarstrap"
-version = "0.1.5-alpha"
+version = "0.2.0-alpha"
 description = "VStarstrap Roblox bootstrapper"
 authors = ["VStarstrap contributors"]
 edition = "2021"

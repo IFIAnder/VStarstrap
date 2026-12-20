@@ -1,8 +1,10 @@
 mod activity;
 mod app_update;
+mod audio_tools;
 mod deployment;
 mod discord;
 mod game_fonts;
+mod image_tools;
 #[cfg(windows)]
 mod installer;
 mod launch_window;
@@ -55,6 +57,14 @@ pub struct RuntimeState {
     watcher: AtomicBool,
     tracking: Mutex<activity::Preferences>,
     files: Mutex<()>,
+    audio: Mutex<Vec<audio_tools::AudioItem>>,
+    audio_scanning: AtomicBool,
+    audio_exporting: AtomicBool,
+    audio_cancel: AtomicBool,
+    images: Mutex<Vec<image_tools::ImageItem>>,
+    image_scanning: AtomicBool,
+    image_exporting: AtomicBool,
+    image_cancel: AtomicBool,
 }
 
 #[derive(Default, PartialEq, Debug, Clone, Copy)]
@@ -467,6 +477,295 @@ async fn clean_cache(app: AppHandle, ids: Vec<String>) -> Result<Vec<CacheItem>,
 }
 
 #[tauri::command]
+async fn scan_audio(app: AppHandle, extra_dirs: Option<Vec<String>>) -> Result<audio_tools::AudioScan, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<RuntimeState>();
+        if state.audio_scanning.swap(true, Ordering::SeqCst) {
+            return Err("正在扫描或清理 Roblox 缓存，请稍候".to_string());
+        }
+        if state.audio_exporting.load(Ordering::SeqCst) {
+            state.audio_scanning.store(false, Ordering::SeqCst);
+            return Err("正在导出音频，请稍候再扫描".to_string());
+        }
+        state.audio_cancel.store(false, Ordering::SeqCst);
+        let extra = extra_dirs.unwrap_or_default();
+        let result = audio_tools::scan(&extra, &state.audio_cancel);
+        state.audio_scanning.store(false, Ordering::SeqCst);
+        let scan = result?;
+        *lock(&state.audio) = scan.items.clone();
+        Ok(scan)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn clear_audio_cache(app: AppHandle, extra_dirs: Option<Vec<String>>) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<RuntimeState>();
+        if state.audio_scanning.swap(true, Ordering::SeqCst) {
+            return Err("正在扫描或清理 Roblox 缓存，请稍候".to_string());
+        }
+        if state.audio_exporting.load(Ordering::SeqCst) {
+            state.audio_scanning.store(false, Ordering::SeqCst);
+            return Err("正在导出音频，请稍候再清理缓存".to_string());
+        }
+        state.audio_cancel.store(false, Ordering::SeqCst);
+        let extra = extra_dirs.unwrap_or_default();
+        let outcome = audio_tools::clear(&extra, &state.audio_cancel);
+        let scan = audio_tools::scan(&extra, &state.audio_cancel);
+        state.audio_scanning.store(false, Ordering::SeqCst);
+        let outcome = outcome?;
+        let scan = scan?;
+        *lock(&state.audio) = scan.items.clone();
+        Ok(json!({
+            "removed": outcome.removed,
+            "freedBytes": outcome.freed_bytes,
+            "failed": outcome.failed,
+            "scan": scan,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn export_audio(app: AppHandle, ids: Vec<String>, format: String, output_dir: String) -> Result<Value, String> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || export_audio_internal(&handle, &ids, &format, &output_dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn export_audio_internal(app: &AppHandle, ids: &[String], format: &str, output_dir: &str) -> Result<Value, String> {
+    let state = app.state::<RuntimeState>();
+    if state.audio_scanning.load(Ordering::SeqCst) {
+        return Err("正在扫描 Roblox 缓存，请稍候再导出".to_string());
+    }
+    if state.audio_exporting.swap(true, Ordering::SeqCst) {
+        return Err("正在导出音频，请稍候".to_string());
+    }
+    let result = (|| -> Result<Value, String> {
+        let format = format.trim().to_ascii_lowercase();
+        if !matches!(format.as_str(), "ogg" | "mp3") {
+            return Err("导出格式仅支持 OGG 或 MP3".into());
+        }
+        if ids.is_empty() {
+            return Err("请先选择要导出的音频".into());
+        }
+        let items = lock(&state.audio).clone();
+        let selected: Vec<audio_tools::AudioItem> = ids
+            .iter()
+            .filter_map(|id| items.iter().find(|item| &item.id == id).cloned())
+            .collect();
+        if selected.is_empty() {
+            return Err("选中的音频已不在扫描结果中，请重新扫描缓存".into());
+        }
+        let root = audio_tools::prepare_output_dir(output_dir)?;
+        let ffmpeg = audio_tools::ffmpeg()?;
+        state.audio_cancel.store(false, Ordering::SeqCst);
+        let total = selected.len();
+        let mut outputs: Vec<String> = Vec::new();
+        let mut failures: Vec<Value> = Vec::new();
+        for (index, item) in selected.iter().enumerate() {
+            if state.audio_cancel.load(Ordering::SeqCst) {
+                break;
+            }
+            let outcome = audio_tools::export_item(&ffmpeg, item, &format, &root);
+            let payload = match &outcome {
+                Ok(path) => {
+                    let text = path.display().to_string();
+                    outputs.push(text.clone());
+                    json!({ "done": index + 1, "total": total, "id": item.id, "ok": true, "output": text })
+                }
+                Err(error) => {
+                    failures.push(json!({ "id": item.id, "name": item.name, "error": error }));
+                    json!({ "done": index + 1, "total": total, "id": item.id, "ok": false, "error": error })
+                }
+            };
+            let _ = app.emit("vstarstrap:audio-progress", payload);
+        }
+        let cancelled = state.audio_cancel.load(Ordering::SeqCst);
+        Ok(json!({
+            "total": total,
+            "exported": outputs.len(),
+            "failed": failures,
+            "outputs": outputs,
+            "cancelled": cancelled,
+            "outputDir": root.display().to_string(),
+        }))
+    })();
+    state.audio_exporting.store(false, Ordering::SeqCst);
+    result
+}
+
+#[tauri::command]
+fn cancel_audio_export(app: AppHandle) -> Result<(), String> {
+    app.state::<RuntimeState>().audio_cancel.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+#[tauri::command]
+async fn scan_images(app: AppHandle, extra_dirs: Option<Vec<String>>) -> Result<image_tools::ImageScan, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<RuntimeState>();
+        if state.image_scanning.swap(true, Ordering::SeqCst) {
+            return Err("正在扫描或清理图像缓存，请稍候".to_string());
+        }
+        if state.image_exporting.load(Ordering::SeqCst) {
+            state.image_scanning.store(false, Ordering::SeqCst);
+            return Err("正在导出图像，请稍候再扫描".to_string());
+        }
+        state.image_cancel.store(false, Ordering::SeqCst);
+        let extra = extra_dirs.unwrap_or_default();
+        let result = image_tools::scan(&extra, &state.image_cancel);
+        state.image_scanning.store(false, Ordering::SeqCst);
+        let scan = result?;
+        *lock(&state.images) = scan.items.clone();
+        Ok(scan)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn clear_image_cache(app: AppHandle, extra_dirs: Option<Vec<String>>) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<RuntimeState>();
+        if state.image_scanning.swap(true, Ordering::SeqCst) {
+            return Err("正在扫描或清理图像缓存，请稍候".to_string());
+        }
+        if state.image_exporting.load(Ordering::SeqCst) {
+            state.image_scanning.store(false, Ordering::SeqCst);
+            return Err("正在导出图像，请稍候再清理缓存".to_string());
+        }
+        state.image_cancel.store(false, Ordering::SeqCst);
+        let extra = extra_dirs.unwrap_or_default();
+        let outcome = image_tools::clear(&extra, &state.image_cancel);
+        let scan = image_tools::scan(&extra, &state.image_cancel);
+        state.image_scanning.store(false, Ordering::SeqCst);
+        let outcome = outcome?;
+        let scan = scan?;
+        *lock(&state.images) = scan.items.clone();
+        Ok(json!({
+            "removed": outcome.removed,
+            "freedBytes": outcome.freed_bytes,
+            "failed": outcome.failed,
+            "scan": scan,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn export_images(app: AppHandle, ids: Vec<String>, format: String, output_dir: String) -> Result<Value, String> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || export_images_internal(&handle, &ids, &format, &output_dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn export_images_internal(app: &AppHandle, ids: &[String], format: &str, output_dir: &str) -> Result<Value, String> {
+    let state = app.state::<RuntimeState>();
+    if state.image_scanning.load(Ordering::SeqCst) {
+        return Err("正在扫描 Roblox 缓存，请稍候再导出".to_string());
+    }
+    if state.image_exporting.swap(true, Ordering::SeqCst) {
+        return Err("正在导出图像，请稍候".to_string());
+    }
+    let result = (|| -> Result<Value, String> {
+        let format = format.trim().to_ascii_lowercase();
+        if !matches!(format.as_str(), "original" | "png" | "jpg") {
+            return Err("导出格式仅支持原始图像、PNG 或 JPG".into());
+        }
+        if ids.is_empty() {
+            return Err("请先选择要导出的图像".into());
+        }
+        let items = lock(&state.images).clone();
+        let selected: Vec<image_tools::ImageItem> = ids
+            .iter()
+            .filter_map(|id| items.iter().find(|item| &item.id == id).cloned())
+            .collect();
+        if selected.is_empty() {
+            return Err("选中的图像已不在扫描结果中，请重新扫描缓存".into());
+        }
+        let root = image_tools::prepare_output_dir(output_dir)?;
+        let ffmpeg = if format == "original" { None } else { Some(image_tools::ffmpeg()?) };
+        state.image_cancel.store(false, Ordering::SeqCst);
+        let total = selected.len();
+        let mut outputs: Vec<String> = Vec::new();
+        let mut failures: Vec<Value> = Vec::new();
+        for (index, item) in selected.iter().enumerate() {
+            if state.image_cancel.load(Ordering::SeqCst) {
+                break;
+            }
+            let outcome = match ffmpeg.as_deref() {
+                Some(path) => image_tools::export_item(path, item, &format, &root),
+                None => image_tools::export_item(Path::new(""), item, &format, &root),
+            };
+            let payload = match &outcome {
+                Ok(path) => {
+                    let text = path.display().to_string();
+                    outputs.push(text.clone());
+                    json!({ "done": index + 1, "total": total, "id": item.id, "ok": true, "output": text })
+                }
+                Err(error) => {
+                    failures.push(json!({ "id": item.id, "name": item.name, "error": error }));
+                    json!({ "done": index + 1, "total": total, "id": item.id, "ok": false, "error": error })
+                }
+            };
+            let _ = app.emit("vstarstrap:image-progress", payload);
+        }
+        let cancelled = state.image_cancel.load(Ordering::SeqCst);
+        Ok(json!({
+            "total": total,
+            "exported": outputs.len(),
+            "failed": failures,
+            "outputs": outputs,
+            "cancelled": cancelled,
+            "outputDir": root.display().to_string(),
+        }))
+    })();
+    state.image_exporting.store(false, Ordering::SeqCst);
+    result
+}
+
+#[tauri::command]
+fn cancel_image_export(app: AppHandle) -> Result<(), String> {
+    app.state::<RuntimeState>().image_cancel.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+/// Streams a scanned cached image to an `<img>` tag through the `vstarimage`
+/// URI scheme. Only ids that are present in the current scan result can be
+/// requested, so arbitrary files can never be read through this protocol.
+fn image_payload(app: &AppHandle, id: &str) -> Result<(Vec<u8>, &'static str), String> {
+    let state = app.state::<RuntimeState>();
+    let item = lock(&state.images)
+        .iter()
+        .find(|item| item.id == id)
+        .cloned()
+        .ok_or_else(|| "图像不在当前扫描结果中".to_string())?;
+    let path = PathBuf::from(&item.path);
+    guard_path(&path)?;
+    let mut file = fs::File::open(&path).map_err(|e| format!("无法读取缓存文件：{e}"))?;
+    use std::io::{Read, Seek, SeekFrom};
+    file.seek(SeekFrom::Start(item.offset)).map_err(io_error)?;
+    let mut bytes = vec![0u8; item.length as usize];
+    file.read_exact(&mut bytes).map_err(|e| format!("读取图像数据失败：{e}"))?;
+    let mime = match item.format.as_str() {
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "jpg" => "image/jpeg",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        _ => "application/octet-stream",
+    };
+    Ok((bytes, mime))
+}
+
+#[tauri::command]
 async fn scan_mods(app:AppHandle)->Result<Vec<ModItem>,String> {
     tauri::async_runtime::spawn_blocking(move ||scan_mods_internal(&app,&read_config(&app)?)).await.map_err(|e|e.to_string())?
 }
@@ -711,6 +1010,14 @@ pub fn run() {
             install_roblox_version,
             scan_cache,
             clean_cache,
+            scan_audio,
+            clear_audio_cache,
+            export_audio,
+            cancel_audio_export,
+            scan_images,
+            clear_image_cache,
+            export_images,
+            cancel_image_export,
             scan_mods,
             import_mod,
             open_mods_folder,
@@ -741,6 +1048,21 @@ pub fn run() {
                 return true;
             }
             handlers(invoke)
+        })
+        .register_uri_scheme_protocol("vstarimage", |ctx, request| {
+            let id = request.uri().path().trim_start_matches('/').to_string();
+            match image_payload(ctx.app_handle(), &id) {
+                Ok((bytes, mime)) => tauri::http::Response::builder()
+                    .status(200)
+                    .header(tauri::http::header::CONTENT_TYPE, mime)
+                    .header(tauri::http::header::CACHE_CONTROL, "no-store")
+                    .body(bytes)
+                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+                Err(_) => tauri::http::Response::builder()
+                    .status(404)
+                    .body(Vec::new())
+                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+            }
         })
         .build(context)
         .expect("error while building VStarstrap")

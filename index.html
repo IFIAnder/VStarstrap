@@ -57,6 +57,10 @@
             <span class="ico" data-ico="cloud"></span>
             <span class="nav-text">渠道与缓存</span>
           </button>
+          <button class="rail-item" data-page="tools" type="button">
+            <span class="ico" data-ico="wrench"></span>
+            <span class="nav-text">工具</span>
+          </button>
           <button class="rail-item" data-page="about" type="button">
             <span class="ico" data-ico="info"></span>
             <span class="nav-text">关于</span>
@@ -1134,7 +1138,233 @@
               </div>
             </section>
 
-            <!-- PAGE 9: ABOUT -->
+            <!-- PAGE 9: TOOLS -->
+            <section class="page-view" id="page-tools">
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>Roblox 游戏音频提取</span>
+                  <div class="heading-actions">
+                    <m3e-button variant="tonal" id="clearAudioCacheBtn">
+                      <span class="ico sm" slot="icon" data-ico="trash"></span>
+                      清空音频缓存
+                    </m3e-button>
+                    <m3e-button variant="filled" id="scanAudioBtn">
+                      <span class="ico sm" slot="icon" data-ico="refresh"></span>
+                      扫描缓存
+                    </m3e-button>
+                  </div>
+                </div>
+                <div class="solid-card audio-intro-card">
+                  <div class="audio-intro-row">
+                    <span class="audio-intro-ico ico" data-ico="volume" aria-hidden="true"></span>
+                    <div class="item-copy">
+                      <div class="item-title">从 Roblox 缓存识别并导出游戏音频</div>
+                      <div class="item-desc">扫描 rbx-storage 资源缓存与临时缓存，识别其中封装的 OGG / MP3 / WAV / FLAC 音频，再通过内置 FFmpeg 转码为标准格式。想只保留某个游戏的声音？先点「清空音频缓存」，再进入游戏，最后回来扫描 —— 检索范围会缩小到刚加载的音频。</div>
+                    </div>
+                  </div>
+                  <div class="status-banner" id="audioScanSummary" role="status">尚未扫描 Roblox 缓存。</div>
+                  <div class="m3e-list audio-source-list" id="audioSourceList" hidden></div>
+                  <div class="audio-custom-row">
+                    <input class="m3-input mono" id="audioCustomDirInput" type="text" spellcheck="false" autocomplete="off" placeholder="可选：额外扫描的目录（如另一个账号的 Roblox 缓存）" aria-label="额外扫描的目录" />
+                    <m3e-button variant="outlined" id="audioCustomDirBtn">选择目录</m3e-button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>识别结果</span>
+                  <span class="heading-hint" id="audioResultHint">扫描后在此按时间或时长归类</span>
+                </div>
+                <div class="solid-card audio-result-card">
+                  <div class="audio-toolbar-row">
+                    <m3e-search-bar class="audio-search-bar" id="audioSearchBar" clearable clear-label="清空搜索">
+                      <span class="ico sm" slot="leading" data-ico="search"></span>
+                      <input slot="input" id="audioSearchInput" type="text" placeholder="搜索文件名或哈希…" aria-label="搜索音频" />
+                    </m3e-search-bar>
+                    <m3e-segmented-button class="connected-group" id="audioGroupingChips" aria-label="分类方式">
+                      <m3e-button-segment value="time" data-grouping="time" checked>按时间</m3e-button-segment>
+                      <m3e-button-segment value="duration" data-grouping="duration">按时长</m3e-button-segment>
+                      <m3e-button-segment value="none" data-grouping="none">不分组</m3e-button-segment>
+                    </m3e-segmented-button>
+                  </div>
+                  <div class="audio-select-row">
+                    <label for="audioSelectAll"><m3e-checkbox id="audioSelectAll"></m3e-checkbox>全选当前列表</label>
+                    <span class="audio-count" id="audioSelectHint">已选 0 个</span>
+                    <m3e-button variant="text" id="audioClearSelectionBtn">清空选择</m3e-button>
+                  </div>
+                  <div class="audio-groups" id="audioList"></div>
+                  <div class="empty-block" id="audioEmpty">
+                    <span class="ico" data-ico="volume" aria-hidden="true"></span>
+                    <div class="item-title">还没有扫描结果</div>
+                    <div class="item-desc">点击上方「扫描缓存」，从 Roblox 缓存中识别已加载的游戏音频。</div>
+                  </div>
+                  <div class="audio-more-row">
+                    <span class="item-desc" id="audioRenderInfo" role="status"></span>
+                    <m3e-button variant="tonal" id="audioLoadMoreBtn" hidden>显示更多</m3e-button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>导出音频</span>
+                  <span class="heading-hint">按「日期 / 时长」分文件夹保存</span>
+                </div>
+                <div class="solid-card audio-export-card">
+                  <div class="m3e-list">
+                    <div class="m3e-list-item">
+                      <div class="item-copy">
+                        <div class="item-title">导出格式</div>
+                        <div class="item-desc">OGG 使用 libvorbis（质量 5），MP3 使用 libmp3lame（质量 2）。</div>
+                      </div>
+                      <m3e-form-field class="m3-select-field" variant="outlined" hide-subscript="always">
+                        <m3e-select class="m3-select" panel-class="m3-select-panel" id="selAudioFormat" aria-label="导出格式">
+                          <span slot="arrow" class="ico sm" data-ico="chevronDown" aria-hidden="true"></span>
+                          <m3e-option value="ogg" selected>OGG（Vorbis）</m3e-option>
+                          <m3e-option value="mp3">MP3</m3e-option>
+                        </m3e-select>
+                      </m3e-form-field>
+                    </div>
+                    <div class="m3e-list-item audio-output-item">
+                      <div class="item-copy">
+                        <div class="item-title">导出目录</div>
+                        <div class="item-desc" id="audioOutputHint">音频会保存到「导出目录\日期\时长分类\文件名」。</div>
+                        <div class="audio-output-row">
+                          <input class="m3-input mono" id="audioOutputDirInput" type="text" spellcheck="false" autocomplete="off" placeholder="例如 D:\Music\VStarstrap Audio" aria-label="导出目录" />
+                          <m3e-button variant="outlined" id="audioOutputDirBtn">选择目录</m3e-button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="audio-export-actions">
+                    <span class="audio-export-summary" id="audioExportSummary" role="status">先在上方选择要导出的音频。</span>
+                    <div class="heading-actions">
+                      <m3e-button variant="text" id="audioCancelExportBtn" hidden>取消导出</m3e-button>
+                      <m3e-button variant="filled" id="audioExportBtn">
+                        <span class="ico sm" slot="icon" data-ico="download"></span>
+                        导出所选音频
+                      </m3e-button>
+                    </div>
+                  </div>
+                  <m3e-linear-progress-indicator id="audioExportProgress" aria-label="音频导出进度" max="100" value="0" hidden></m3e-linear-progress-indicator>
+                </div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>Roblox 图像与印花提取</span>
+                  <div class="heading-actions">
+                    <m3e-button variant="tonal" id="clearImageCacheBtn">
+                      <span class="ico sm" slot="icon" data-ico="trash"></span>
+                      清空图像缓存
+                    </m3e-button>
+                    <m3e-button variant="filled" id="scanImageBtn">
+                      <span class="ico sm" slot="icon" data-ico="refresh"></span>
+                      扫描图像
+                    </m3e-button>
+                  </div>
+                </div>
+                <div class="solid-card audio-intro-card">
+                  <div class="audio-intro-row">
+                    <span class="audio-intro-ico ico" data-ico="palette" aria-hidden="true"></span>
+                    <div class="item-copy">
+                      <div class="item-title">识别并导出缓存中的图像与印花</div>
+                      <div class="item-desc">从 Roblox 资源缓存与临时缓存中识别 PNG / WebP / JPEG / GIF / BMP 图像——游戏缩略图、图标与印花贴图都缓存在这里。可保留原始格式，也可用内置 FFmpeg 转为 PNG 或 JPG。KTX 压缩纹理与客户端内置贴图不会列出。</div>
+                    </div>
+                  </div>
+                  <div class="status-banner" id="imageScanSummary" role="status">尚未扫描图像缓存。</div>
+                  <div class="m3e-list audio-source-list" id="imageSourceList" hidden></div>
+                  <div class="audio-custom-row">
+                    <input class="m3-input mono" id="imageCustomDirInput" type="text" spellcheck="false" autocomplete="off" placeholder="可选：额外扫描的目录（如另一个账号的 Roblox 缓存）" aria-label="额外扫描图像的目录" />
+                    <m3e-button variant="outlined" id="imageCustomDirBtn">选择目录</m3e-button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>图像结果</span>
+                  <span class="heading-hint" id="imageResultHint">扫描后在此按时间或尺寸归类</span>
+                </div>
+                <div class="solid-card audio-result-card">
+                  <div class="audio-toolbar-row">
+                    <m3e-search-bar class="audio-search-bar" id="imageSearchBar" clearable clear-label="清空搜索">
+                      <span class="ico sm" slot="leading" data-ico="search"></span>
+                      <input slot="input" id="imageSearchInput" type="text" placeholder="搜索文件名、格式或尺寸…" aria-label="搜索图像" />
+                    </m3e-search-bar>
+                    <m3e-segmented-button class="connected-group" id="imageGroupingChips" aria-label="分类方式">
+                      <m3e-button-segment value="time" data-grouping="time" checked>按时间</m3e-button-segment>
+                      <m3e-button-segment value="size" data-grouping="size">按尺寸</m3e-button-segment>
+                      <m3e-button-segment value="none" data-grouping="none">不分组</m3e-button-segment>
+                    </m3e-segmented-button>
+                  </div>
+                  <div class="audio-select-row">
+                    <label for="imageSelectAll"><m3e-checkbox id="imageSelectAll"></m3e-checkbox>全选当前列表</label>
+                    <span class="audio-count" id="imageSelectHint">已选 0 个</span>
+                    <m3e-button variant="text" id="imageClearSelectionBtn">清空选择</m3e-button>
+                  </div>
+                  <div class="image-groups" id="imageList"></div>
+                  <div class="empty-block" id="imageEmpty">
+                    <span class="ico" data-ico="palette" aria-hidden="true"></span>
+                    <div class="item-title">还没有图像结果</div>
+                    <div class="item-desc">点击上方「扫描图像」，从 Roblox 缓存中识别游戏缩略图、图标与印花贴图。</div>
+                  </div>
+                  <div class="audio-more-row">
+                    <span class="item-desc" id="imageRenderInfo" role="status"></span>
+                    <m3e-button variant="tonal" id="imageLoadMoreBtn" hidden>显示更多</m3e-button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>导出图像</span>
+                  <span class="heading-hint">按「日期 / 尺寸」分文件夹保存</span>
+                </div>
+                <div class="solid-card audio-export-card">
+                  <div class="m3e-list">
+                    <div class="m3e-list-item">
+                      <div class="item-copy">
+                        <div class="item-title">导出格式</div>
+                        <div class="item-desc">「原始格式」直接写出缓存中的图片数据；PNG 与 JPG 会通过内置 FFmpeg 转码。</div>
+                      </div>
+                      <m3e-form-field class="m3-select-field" variant="outlined" hide-subscript="always">
+                        <m3e-select class="m3-select" panel-class="m3-select-panel" id="selImageFormat" aria-label="图像导出格式">
+                          <span slot="arrow" class="ico sm" data-ico="chevronDown" aria-hidden="true"></span>
+                          <m3e-option value="original" selected>原始格式</m3e-option>
+                          <m3e-option value="png">PNG</m3e-option>
+                          <m3e-option value="jpg">JPG</m3e-option>
+                        </m3e-select>
+                      </m3e-form-field>
+                    </div>
+                    <div class="m3e-list-item audio-output-item">
+                      <div class="item-copy">
+                        <div class="item-title">导出目录</div>
+                        <div class="item-desc" id="imageOutputHint">图像会保存到「导出目录\日期\尺寸分类\文件名」。</div>
+                        <div class="audio-output-row">
+                          <input class="m3-input mono" id="imageOutputDirInput" type="text" spellcheck="false" autocomplete="off" placeholder="例如 D:\Pictures\VStarstrap Images" aria-label="图像导出目录" />
+                          <m3e-button variant="outlined" id="imageOutputDirBtn">选择目录</m3e-button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="audio-export-actions">
+                    <span class="audio-export-summary" id="imageExportSummary" role="status">先在上方选择要导出的图像。</span>
+                    <div class="heading-actions">
+                      <m3e-button variant="text" id="imageCancelExportBtn" hidden>取消导出</m3e-button>
+                      <m3e-button variant="filled" id="imageExportBtn">
+                        <span class="ico sm" slot="icon" data-ico="download"></span>
+                        导出所选图像
+                      </m3e-button>
+                    </div>
+                  </div>
+                  <m3e-linear-progress-indicator id="imageExportProgress" aria-label="图像导出进度" max="100" value="0" hidden></m3e-linear-progress-indicator>
+                </div>
+              </div>
+            </section>
+
+            <!-- PAGE 10: ABOUT -->
             <section class="page-view" id="page-about">
               <div class="group-wrap">
                 <div class="group-heading">
@@ -1294,6 +1524,10 @@
       <button class="mobile-btn" data-page="deployment" type="button">
         <span class="ico" data-ico="cloud"></span>
         <span>缓存</span>
+      </button>
+      <button class="mobile-btn" data-page="tools" type="button">
+        <span class="ico" data-ico="wrench"></span>
+        <span>工具</span>
       </button>
       <button class="mobile-btn" data-page="about" type="button">
         <span class="ico" data-ico="info"></span>

@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.1.5-alpha...v0.2.0-alpha) (2026-12-20)
+
+
+### 新功能
+
+* **tools:** 新增「工具」标签页，提供 Roblox 游戏音频提取
+* **tools:** 扫描 `rbx-storage`（RBXH 封装）、临时缓存与客户端内置音效，识别 OGG / MP3 / WAV / FLAC 音频与时长
+* **tools:** 识别结果支持按时间（今天 / 昨天 / 近 7 天 / 近 30 天 / 更早）或时长（短音效 / 中等 / 长音频 / 超长）分组查看与搜索
+* **tools:** 按 `日期 / 时长` 分文件夹转码导出为 OGG 或 MP3，支持进度显示与取消
+* **tools:** 一键清空音频缓存，随后只识别游戏新加载的声音，便于缩小检索范围
+* **tools:** 新增「Roblox 图像与印花提取」，识别缓存中的 PNG / WebP / JPEG / GIF / BMP 并解析尺寸
+* **tools:** 图像结果支持按时间或尺寸（小图标 / 常规图 / 大图 / 超大图）分组、搜索与多选
+* **tools:** 图像可按原始格式或转码为 PNG / JPG 按 `日期 / 尺寸` 分文件夹导出，缩略图通过 `vstarimage` 协议预览
+* **tools:** 一键清空图像缓存，缩小之后的检索范围
+
 ## [0.1.5-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.1.4-alpha...v0.1.5-alpha) (2026-12-19)
 
 

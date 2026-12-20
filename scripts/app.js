@@ -24,6 +24,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     appearance: '外观',
     profiles: '场景档案',
     deployment: '渠道与缓存',
+    tools: '工具',
     about: '关于'
   };
 
@@ -36,6 +37,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     appearance: 'palette',
     profiles: 'layers',
     deployment: 'cloud',
+    tools: 'wrench',
     about: 'info'
   };
 
@@ -117,6 +119,40 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     pinnedPlaces: [],
     profiles: [],
     activeProfile: '',
+    audioTools: { format: 'ogg', outputDir: '', customDir: '', grouping: 'time' },
+    audio: {
+      items: [],
+      sources: [],
+      scanned: false,
+      scanning: false,
+      exporting: false,
+      search: '',
+      limit: 100,
+      selected: {},
+      results: {},
+      progress: { done: 0, total: 0 },
+      lastExport: '',
+      scannedFiles: 0,
+      elapsedMs: 0,
+      defaultOutputDir: ''
+    },
+    imageTools: { format: 'original', outputDir: '', customDir: '', grouping: 'time' },
+    images: {
+      items: [],
+      sources: [],
+      scanned: false,
+      scanning: false,
+      exporting: false,
+      search: '',
+      limit: 100,
+      selected: {},
+      results: {},
+      progress: { done: 0, total: 0 },
+      lastExport: '',
+      scannedFiles: 0,
+      elapsedMs: 0,
+      defaultOutputDir: ''
+    },
     capabilities: null,
     playerAllowedFlags: [...FALLBACK_ALLOWED_FLAGS],
     playerAllowlistUpdatedAt: null,
@@ -262,6 +298,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         if (appVersionsDialog.open && appUpdateBusy) appVersionsStatus.textContent = percent >= 100
           ? `正在校验 v${version} 安装包…` : `正在下载 v${version} · ${percent}%`;
       });
+      await listen('vstarstrap:audio-progress', event => onAudioProgress(event.payload || {}));
+      await listen('vstarstrap:image-progress', event => onImageProgress(event.payload || {}));
       await listen('vstarstrap:recent-games-updated', event => {
         const payload = event.payload || {};
         state.recentGames = Array.isArray(payload.games) ? payload.games : state.recentGames;
@@ -485,6 +523,22 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         updatedAt: typeof profile.updatedAt === 'string' ? profile.updatedAt : null,
         snapshot: profile.snapshot && typeof profile.snapshot === 'object' && !Array.isArray(profile.snapshot) ? profile.snapshot : {}
       }));
+    const audioTools = next.audioTools && typeof next.audioTools === 'object' ? next.audioTools : {};
+    next.audioTools = {
+      format: audioTools.format === 'mp3' ? 'mp3' : 'ogg',
+      outputDir: typeof audioTools.outputDir === 'string' ? audioTools.outputDir : '',
+      customDir: typeof audioTools.customDir === 'string' ? audioTools.customDir : '',
+      grouping: ['time', 'duration', 'none'].includes(audioTools.grouping) ? audioTools.grouping : 'time'
+    };
+    next.audio = clone(DEFAULT_STATE.audio);
+    const imageTools = next.imageTools && typeof next.imageTools === 'object' ? next.imageTools : {};
+    next.imageTools = {
+      format: ['original', 'png', 'jpg'].includes(imageTools.format) ? imageTools.format : 'original',
+      outputDir: typeof imageTools.outputDir === 'string' ? imageTools.outputDir : '',
+      customDir: typeof imageTools.customDir === 'string' ? imageTools.customDir : '',
+      grouping: ['time', 'size', 'none'].includes(imageTools.grouping) ? imageTools.grouping : 'time'
+    };
+    next.images = clone(DEFAULT_STATE.images);
     return next;
   }
 
@@ -959,6 +1013,1067 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     initRender();
     markDirty(true);
     showSnackbar(`已应用「${profile.title}」场景，保存配置后持久生效`);
+  }
+
+  /* ── Tools: Roblox cached audio extraction ─────────────────────────── */
+
+  const AUDIO_DURATION_BUCKETS = [
+    ['short', '短音效（30 秒内）'],
+    ['medium', '中等（30 秒–2 分钟）'],
+    ['long', '长音频（2–5 分钟）'],
+    ['verylong', '超长（5 分钟以上）'],
+    ['unknown', '未知时长']
+  ];
+  const AUDIO_TIME_BUCKETS = [
+    ['today', '今天'],
+    ['yesterday', '昨天'],
+    ['week', '近 7 天'],
+    ['month', '近 30 天'],
+    ['older', '更早'],
+    ['unknown', '未知时间']
+  ];
+
+  function startOfLocalDay(ms) {
+    const date = new Date(ms);
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  }
+
+  function formatAudioDate(ms) {
+    if (typeof ms !== 'number' || !Number.isFinite(ms)) return '未知日期';
+    const date = new Date(ms);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  function formatAudioSize(bytes) {
+    if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return '—';
+    if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
+    if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  function formatAudioDuration(ms) {
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return '未知时长';
+    const seconds = Math.round(ms / 1000);
+    if (seconds < 60) return `${Math.max(1, seconds)} 秒`;
+    const minutes = Math.floor(seconds / 60);
+    const rest = seconds % 60;
+    if (minutes >= 60) return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`;
+    return `${minutes} 分 ${String(rest).padStart(2, '0')} 秒`;
+  }
+
+  function audioDurationBucket(item) {
+    const ms = item && typeof item.durationMs === 'number' ? item.durationMs : null;
+    if (ms === null || !Number.isFinite(ms)) return 'unknown';
+    if (ms < 30000) return 'short';
+    if (ms < 120000) return 'medium';
+    if (ms < 300000) return 'long';
+    return 'verylong';
+  }
+
+  function audioTimeBucket(item) {
+    const ms = item && typeof item.mtimeMs === 'number' ? item.mtimeMs : null;
+    if (ms === null || !Number.isFinite(ms)) return 'unknown';
+    const today = startOfLocalDay(Date.now());
+    if (ms >= today) return 'today';
+    if (ms >= today - 86400000) return 'yesterday';
+    if (ms >= today - 6 * 86400000) return 'week';
+    if (ms >= today - 29 * 86400000) return 'month';
+    return 'older';
+  }
+
+  function audioBucketLabel(grouping, key) {
+    if (grouping === 'duration') {
+      const found = AUDIO_DURATION_BUCKETS.find(bucket => bucket[0] === key);
+      return found ? found[1] : '未知时长';
+    }
+    const found = AUDIO_TIME_BUCKETS.find(bucket => bucket[0] === key);
+    const label = found ? found[1] : '未知时间';
+    if (key === 'today') return `${label} · ${formatAudioDate(Date.now())}`;
+    if (key === 'yesterday') return `${label} · ${formatAudioDate(Date.now() - 86400000)}`;
+    return label;
+  }
+
+  function filteredAudioItems() {
+    const audio = state.audio;
+    const query = String(audio.search || '').trim().toLowerCase();
+    const items = Array.isArray(audio.items) ? audio.items : [];
+    return query
+      ? items.filter(item => `${item.name} ${item.codec} ${item.format}`.toLowerCase().includes(query))
+      : items;
+  }
+
+  function groupedAudioItems() {
+    const items = filteredAudioItems();
+    const grouping = state.audioTools.grouping || 'time';
+    if (grouping === 'none') return [{ key: 'all', label: '', showLabel: false, items }];
+    const map = new Map();
+    for (const item of items) {
+      const key = grouping === 'duration' ? audioDurationBucket(item) : audioTimeBucket(item);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(item);
+    }
+    const order = (grouping === 'duration' ? AUDIO_DURATION_BUCKETS : AUDIO_TIME_BUCKETS).map(bucket => bucket[0]);
+    return order.filter(key => map.has(key)).map(key => ({
+      key,
+      label: audioBucketLabel(grouping, key),
+      showLabel: true,
+      items: map.get(key)
+    }));
+  }
+
+  function audioSelectedIds() {
+    return Object.keys(state.audio.selected || {}).filter(id => state.audio.selected[id]);
+  }
+
+  function audioRowHTML(item) {
+    const selected = Boolean(state.audio.selected[item.id]);
+    const result = state.audio.results[item.id];
+    const badge = result
+      ? (result.ok ? '<span class="audio-badge is-ok">已导出</span>' : '<span class="audio-badge is-error">导出失败</span>')
+      : '';
+    const errorLine = result && !result.ok ? `<div class="item-desc is-error">${escapeHTML(result.error || '导出失败')}</div>` : '';
+    const name = escapeHTML(item.name || '');
+    return `<div class="audio-row${selected ? ' selected' : ''}" data-audio-row="${escapeHTML(item.id)}">
+      <input class="audio-check" type="checkbox" data-audio-check="${escapeHTML(item.id)}" ${selected ? 'checked' : ''} aria-label="选择音频 ${name}" />
+      <div class="audio-row-main">
+        <div class="audio-row-title mono">${name}</div>
+        <div class="audio-row-meta">
+          <span class="audio-badge">${escapeHTML(String(item.format || '').toUpperCase())} · ${escapeHTML(item.codec || '')}</span>
+          <span class="audio-badge">${escapeHTML(formatAudioDuration(item.durationMs))}</span>
+          <span class="audio-badge">${escapeHTML(formatAudioDate(item.mtimeMs))}</span>
+          <span class="audio-badge">${escapeHTML(formatAudioSize(item.sizeBytes))}</span>
+        </div>
+        ${errorLine}
+      </div>
+      <div class="audio-row-actions">${badge}</div>
+    </div>`;
+  }
+
+  function updateAudioSelectionUI() {
+    const list = document.getElementById('audioList');
+    if (list) {
+      list.querySelectorAll('[data-audio-check]').forEach(box => {
+        const selected = Boolean(state.audio.selected[box.dataset.audioCheck]);
+        box.checked = selected;
+        box.closest('.audio-row')?.classList.toggle('selected', selected);
+      });
+    }
+    const count = audioSelectedIds().length;
+    const hint = document.getElementById('audioSelectHint');
+    if (hint) hint.textContent = `已选 ${count} 个`;
+    const all = document.getElementById('audioSelectAll');
+    if (all) {
+      const filtered = filteredAudioItems();
+      all.checked = filtered.length > 0 && filtered.every(item => state.audio.selected[item.id]);
+      all.indeterminate = count > 0 && !all.checked;
+    }
+    renderAudioExportState();
+  }
+
+  function renderAudioExportState() {
+    const audio = state.audio;
+    const count = audioSelectedIds().length;
+    const busy = Boolean(audio.exporting);
+    const exportBtn = document.getElementById('audioExportBtn');
+    if (exportBtn) exportBtn.disabled = busy || count === 0 || audio.scanning;
+    const cancelBtn = document.getElementById('audioCancelExportBtn');
+    if (cancelBtn) cancelBtn.hidden = !busy;
+    const scanBtn = document.getElementById('scanAudioBtn');
+    if (scanBtn) scanBtn.disabled = Boolean(audio.scanning || busy);
+    const clearBtn = document.getElementById('clearAudioCacheBtn');
+    if (clearBtn) clearBtn.disabled = Boolean(audio.scanning || busy);
+    const bar = document.getElementById('audioExportProgress');
+    if (bar) {
+      bar.hidden = !busy;
+      bar.value = audio.progress.total ? Math.round((audio.progress.done / audio.progress.total) * 100) : 0;
+    }
+    const summary = document.getElementById('audioExportSummary');
+    if (summary) {
+      if (busy) summary.textContent = `正在导出 ${audio.progress.done} / ${audio.progress.total}…`;
+      else if (audio.lastExport) summary.textContent = audio.lastExport;
+      else summary.textContent = count ? `已选 ${count} 个音频，点击右侧按钮开始导出。` : '先在上方选择要导出的音频。';
+    }
+  }
+
+  function renderAudioList() {
+    const list = document.getElementById('audioList');
+    if (!list) return;
+    const audio = state.audio;
+    const groups = groupedAudioItems();
+    const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+    const limit = Math.max(50, Number(audio.limit) || 100);
+    const parts = [];
+    let rendered = 0;
+    for (const group of groups) {
+      if (rendered >= limit) break;
+      const shown = group.items.slice(0, limit - rendered);
+      rendered += shown.length;
+      if (group.showLabel) {
+        parts.push(`<div class="audio-group-head"><span class="audio-group-title">${escapeHTML(group.label)}</span><span class="audio-group-count">${group.items.length} 个</span></div>`);
+      }
+      parts.push(`<div class="audio-group-rows">${shown.map(audioRowHTML).join('')}</div>`);
+    }
+    list.innerHTML = parts.join('');
+    const emptyEl = document.getElementById('audioEmpty');
+    if (emptyEl) {
+      emptyEl.hidden = total > 0;
+      const title = emptyEl.querySelector('.item-title');
+      const desc = emptyEl.querySelector('.item-desc');
+      if (title) title.textContent = audio.scanned ? '没有符合条件的音频' : '还没有扫描结果';
+      if (desc) {
+        desc.textContent = audio.scanned
+          ? (audio.items.length ? '换个关键词试试，或切换分类方式。' : 'Roblox 缓存中没有识别到音频。可以进入游戏让音频先被加载，再回来扫描。')
+          : '点击上方「扫描缓存」，从 Roblox 缓存中识别已加载的游戏音频。';
+      }
+    }
+    const more = document.getElementById('audioLoadMoreBtn');
+    if (more) {
+      more.hidden = rendered >= total;
+      more.textContent = `显示更多（剩余 ${Math.max(0, total - rendered)} 个）`;
+    }
+    const info = document.getElementById('audioRenderInfo');
+    if (info) {
+      info.textContent = total
+        ? `共 ${audio.items.length} 个音频 · 当前列表 ${total} 个 · 已显示 ${rendered} 个`
+        : (audio.scanned ? `共 ${audio.items.length} 个音频` : '');
+    }
+    updateAudioSelectionUI();
+  }
+
+  function renderAudioScanSummary(scan) {
+    const summary = document.getElementById('audioScanSummary');
+    if (!summary) return;
+    const audio = state.audio;
+    if (!audio.scanned) {
+      summary.textContent = '尚未扫描 Roblox 缓存。';
+      return;
+    }
+    const scannedFiles = scan?.scannedFiles ?? audio.scannedFiles ?? 0;
+    const elapsed = scan?.elapsedMs ?? audio.elapsedMs ?? 0;
+    const timed = audio.items.filter(item => typeof item.durationMs === 'number' && item.durationMs > 0).length;
+    summary.textContent = `共检查 ${scannedFiles} 个缓存文件，识别出 ${audio.items.length} 个音频（${timed} 个已解析时长）· 用时 ${(elapsed / 1000).toFixed(1)} 秒。`;
+  }
+
+  function renderAudioSources() {
+    const list = document.getElementById('audioSourceList');
+    if (!list) return;
+    const sources = Array.isArray(state.audio.sources) ? state.audio.sources : [];
+    list.hidden = !sources.length;
+    list.innerHTML = sources.map(source => `<div class="m3e-list-item audio-source-item">
+      <div class="item-copy">
+        <div class="item-title">${escapeHTML(source.label)}</div>
+        <div class="item-desc audio-source-path">${escapeHTML(source.path)}</div>
+      </div>
+      <div class="audio-source-meta">
+        <span class="audio-badge${source.audio ? ' is-ok' : ''}">${source.audio} 个音频</span>
+        <span class="audio-badge">${source.files} 个文件</span>
+        ${source.cache ? '<span class="audio-badge">可清空</span>' : ''}
+      </div>
+    </div>`).join('');
+  }
+
+  function updateAudioOutputHint() {
+    const hint = document.getElementById('audioOutputHint');
+    if (!hint) return;
+    const dir = String(state.audioTools.outputDir || '').trim();
+    const format = state.audioTools.format === 'mp3' ? 'mp3' : 'ogg';
+    const base = dir || '导出目录';
+    hint.textContent = `按「日期 / 时长」分文件夹保存：${base}\\2026-12-20\\短音效（30 秒内）\\音频.${format}`;
+  }
+
+  function syncAudioControls() {
+    const tools = state.audioTools;
+    const formatSel = document.getElementById('selAudioFormat');
+    if (formatSel) formatSel.value = tools.format === 'mp3' ? 'mp3' : 'ogg';
+    const outputInput = document.getElementById('audioOutputDirInput');
+    if (outputInput) outputInput.value = tools.outputDir || '';
+    const customInput = document.getElementById('audioCustomDirInput');
+    if (customInput) customInput.value = tools.customDir || '';
+    document.querySelectorAll('#audioGroupingChips m3e-button-segment').forEach(segment => {
+      segment.checked = (segment.dataset.grouping || 'time') === (tools.grouping || 'time');
+    });
+  }
+
+  function renderAudioTools() {
+    syncAudioControls();
+    renderAudioScanSummary();
+    renderAudioSources();
+    updateAudioOutputHint();
+    renderAudioList();
+  }
+
+  function applyAudioScan(scan) {
+    const audio = state.audio;
+    audio.items = Array.isArray(scan.items) ? scan.items : [];
+    audio.sources = Array.isArray(scan.sources) ? scan.sources : [];
+    audio.scanned = true;
+    audio.scanning = false;
+    audio.exporting = false;
+    audio.limit = 100;
+    audio.search = '';
+    audio.selected = {};
+    audio.results = {};
+    audio.progress = { done: 0, total: 0 };
+    audio.lastExport = '';
+    audio.scannedFiles = Number(scan.scannedFiles) || 0;
+    audio.elapsedMs = Number(scan.elapsedMs) || 0;
+    audio.defaultOutputDir = scan.defaultOutputDir || '';
+    const searchInput = document.getElementById('audioSearchInput');
+    if (searchInput) searchInput.value = '';
+    if (audio.defaultOutputDir && !state.audioTools.outputDir) {
+      state.audioTools.outputDir = audio.defaultOutputDir;
+      const outputInput = document.getElementById('audioOutputDirInput');
+      if (outputInput) outputInput.value = audio.defaultOutputDir;
+    }
+    renderAudioScanSummary(scan);
+    renderAudioSources();
+    updateAudioOutputHint();
+    renderAudioList();
+  }
+
+  async function pickAudioDirectory(current) {
+    if (!isTauri) {
+      showSnackbar('请在 VStarstrap 桌面版中选择目录', 'alert');
+      return null;
+    }
+    try {
+      const picked = await open({ directory: true, multiple: false, title: '选择目录' });
+      return typeof picked === 'string' && picked ? picked : null;
+    } catch (error) {
+      showSnackbar(`无法打开目录选择器：${error?.message || error}`, 'alert');
+      return null;
+    }
+  }
+
+  async function scanAudio() {
+    const audio = state.audio;
+    if (audio.scanning || audio.exporting) return;
+    if (!isTauri) {
+      showSnackbar('请在 VStarstrap 桌面版中扫描 Roblox 缓存', 'alert');
+      return;
+    }
+    audio.scanning = true;
+    renderAudioExportState();
+    const summary = document.getElementById('audioScanSummary');
+    if (summary) summary.textContent = '正在扫描 Roblox 缓存，请稍候…';
+    try {
+      const extraDirs = state.audioTools.customDir ? [state.audioTools.customDir] : [];
+      const scan = await tauri.call('scan_audio', { extraDirs });
+      if (!scan) throw new Error('没有收到扫描结果');
+      applyAudioScan(scan);
+      showSnackbar(`已识别 ${scan.items.length} 个音频（用时 ${((scan.elapsedMs || 0) / 1000).toFixed(1)} 秒）`);
+    } catch (error) {
+      showSnackbar(`扫描失败：${error?.message || error}`, 'alert');
+      if (summary) summary.textContent = `扫描失败：${String(error?.message || error)}`;
+    } finally {
+      audio.scanning = false;
+      renderAudioExportState();
+    }
+  }
+
+  async function clearAudioCache() {
+    const audio = state.audio;
+    if (audio.scanning || audio.exporting) return;
+    if (!isTauri) {
+      showSnackbar('请在 VStarstrap 桌面版中清理缓存', 'alert');
+      return;
+    }
+    const ok = await confirmAction('清空 Roblox 缓存中的音频？只会删除 rbx-storage 与临时缓存里已识别的音频文件，不影响 Roblox 客户端安装文件。清理后进入游戏重新加载音频，再回来扫描即可只看到刚加载的音频。');
+    if (!ok) return;
+    audio.scanning = true;
+    renderAudioExportState();
+    const summary = document.getElementById('audioScanSummary');
+    if (summary) summary.textContent = '正在清理 Roblox 音频缓存…';
+    try {
+      const result = await tauri.call('clear_audio_cache', { extraDirs: state.audioTools.customDir ? [state.audioTools.customDir] : [] });
+      if (!result) throw new Error('没有收到清理结果');
+      applyAudioScan(result.scan);
+      const failed = Array.isArray(result.failed) ? result.failed.length : 0;
+      showSnackbar(`已删除 ${result.removed} 个缓存音频，释放 ${formatAudioSize(result.freedBytes)}${failed ? `；${failed} 个删除失败` : ''}`);
+    } catch (error) {
+      showSnackbar(`清理缓存失败：${error?.message || error}`, 'alert');
+      if (summary) summary.textContent = `清理失败：${String(error?.message || error)}`;
+    } finally {
+      audio.scanning = false;
+      renderAudioExportState();
+    }
+  }
+
+  function setAudioSelection(id, checked) {
+    if (!id) return;
+    if (checked) state.audio.selected[id] = true;
+    else delete state.audio.selected[id];
+    updateAudioSelectionUI();
+  }
+
+  function onAudioProgress(payload) {
+    const audio = state.audio;
+    if (!audio.exporting) return;
+    const done = Number(payload.done) || 0;
+    const total = Number(payload.total) || audio.progress.total || 0;
+    audio.progress = { done, total };
+    if (payload.id) {
+      audio.results[payload.id] = payload.ok
+        ? { ok: true, output: payload.output || '' }
+        : { ok: false, error: payload.error || '导出失败' };
+    }
+    const bar = document.getElementById('audioExportProgress');
+    if (bar) {
+      bar.hidden = false;
+      bar.value = total ? Math.round((done / total) * 100) : 0;
+    }
+    const summary = document.getElementById('audioExportSummary');
+    if (summary) summary.textContent = `正在导出 ${done} / ${total}…`;
+  }
+
+  async function exportSelectedAudio() {
+    const audio = state.audio;
+    if (audio.scanning || audio.exporting) return;
+    const ids = audioSelectedIds();
+    if (!ids.length) {
+      showSnackbar('请先勾选要导出的音频', 'alert');
+      return;
+    }
+    if (!isTauri) {
+      showSnackbar('请在 VStarstrap 桌面版中导出音频', 'alert');
+      return;
+    }
+    const outputDir = String(state.audioTools.outputDir || '').trim();
+    if (!outputDir) {
+      showSnackbar('请先选择导出目录', 'alert');
+      return;
+    }
+    if (ids.length > 50 && !await confirmAction(`将导出 ${ids.length} 个音频，每个文件都需要单独转码，可能需要几分钟。继续吗？`)) return;
+    audio.exporting = true;
+    audio.progress = { done: 0, total: ids.length };
+    audio.lastExport = '';
+    audio.results = {};
+    renderAudioList();
+    try {
+      const result = await tauri.call('export_audio', { ids, format: state.audioTools.format, outputDir });
+      if (!result) throw new Error('没有收到导出结果');
+      const failed = Array.isArray(result.failed) ? result.failed.length : 0;
+      const exported = Number(result.exported) || 0;
+      audio.lastExport = `导出${result.cancelled ? '已取消' : '完成'}：成功 ${exported} 个${failed ? `，失败 ${failed} 个` : ''}，位置 ${result.outputDir || outputDir}`;
+      showSnackbar(`已导出 ${exported} 个音频${failed ? `，${failed} 个失败` : ''}`, failed ? 'alert' : 'checkCircle');
+    } catch (error) {
+      audio.lastExport = `导出失败：${String(error?.message || error)}`;
+      showSnackbar(`导出失败：${error?.message || error}`, 'alert');
+    } finally {
+      audio.exporting = false;
+      renderAudioExportState();
+      renderAudioList();
+    }
+  }
+
+  function bindAudioTools() {
+    document.getElementById('scanAudioBtn').addEventListener('click', () => { void scanAudio(); });
+    document.getElementById('clearAudioCacheBtn').addEventListener('click', () => { void clearAudioCache(); });
+
+    const customInput = document.getElementById('audioCustomDirInput');
+    customInput.addEventListener('input', () => {
+      state.audioTools.customDir = customInput.value.trim();
+      markDirty(true);
+    });
+    document.getElementById('audioCustomDirBtn').addEventListener('click', async () => {
+      const picked = await pickAudioDirectory(state.audioTools.customDir);
+      if (!picked) return;
+      state.audioTools.customDir = picked;
+      customInput.value = picked;
+      markDirty(true);
+    });
+
+    const searchInput = document.getElementById('audioSearchInput');
+    searchInput.addEventListener('input', () => {
+      state.audio.search = searchInput.value;
+      state.audio.limit = 100;
+      renderAudioList();
+    });
+    document.getElementById('audioSearchBar').addEventListener('clear', () => {
+      state.audio.search = '';
+      searchInput.value = '';
+      state.audio.limit = 100;
+      renderAudioList();
+    });
+
+    document.querySelectorAll('#audioGroupingChips m3e-button-segment').forEach(segment => {
+      segment.addEventListener('change', () => {
+        if (!segment.checked) return;
+        state.audioTools.grouping = segment.dataset.grouping || 'time';
+        state.audio.limit = 100;
+        markDirty(true);
+        renderAudioList();
+      });
+    });
+
+    document.getElementById('audioSelectAll').addEventListener('change', event => {
+      const checked = Boolean(event.currentTarget.checked);
+      for (const item of filteredAudioItems()) {
+        if (checked) state.audio.selected[item.id] = true;
+        else delete state.audio.selected[item.id];
+      }
+      updateAudioSelectionUI();
+    });
+    document.getElementById('audioClearSelectionBtn').addEventListener('click', () => {
+      state.audio.selected = {};
+      updateAudioSelectionUI();
+    });
+    document.getElementById('audioList').addEventListener('change', event => {
+      const box = event.target.closest('[data-audio-check]');
+      if (box) setAudioSelection(box.dataset.audioCheck, box.checked);
+    });
+    document.getElementById('audioList').addEventListener('click', event => {
+      if (event.target.closest('input[type="checkbox"]')) return;
+      const row = event.target.closest('[data-audio-row]');
+      if (row) setAudioSelection(row.dataset.audioRow, !state.audio.selected[row.dataset.audioRow]);
+    });
+    document.getElementById('audioLoadMoreBtn').addEventListener('click', () => {
+      state.audio.limit = Math.max(50, Number(state.audio.limit) || 100) + 100;
+      renderAudioList();
+    });
+
+    document.getElementById('selAudioFormat').addEventListener('change', event => {
+      state.audioTools.format = event.target?.value === 'mp3' ? 'mp3' : 'ogg';
+      updateAudioOutputHint();
+      markDirty(true);
+    });
+    const outputInput = document.getElementById('audioOutputDirInput');
+    outputInput.addEventListener('input', () => {
+      state.audioTools.outputDir = outputInput.value.trim();
+      updateAudioOutputHint();
+      markDirty(true);
+    });
+    document.getElementById('audioOutputDirBtn').addEventListener('click', async () => {
+      const picked = await pickAudioDirectory(state.audioTools.outputDir || state.audio.defaultOutputDir || '');
+      if (!picked) return;
+      state.audioTools.outputDir = picked;
+      outputInput.value = picked;
+      updateAudioOutputHint();
+      markDirty(true);
+    });
+
+    document.getElementById('audioExportBtn').addEventListener('click', () => { void exportSelectedAudio(); });
+    document.getElementById('audioCancelExportBtn').addEventListener('click', () => {
+      if (!state.audio.exporting) return;
+      void tauri.call('cancel_audio_export').catch(() => {});
+      const summary = document.getElementById('audioExportSummary');
+      if (summary) summary.textContent = '正在取消导出…';
+    });
+  }
+
+  /* ── Tools: Roblox cached image / decal extraction ─────────────────── */
+
+  const IMAGE_SIZE_BUCKETS = [
+    ['icon', '小图标（≤128px）'],
+    ['small', '常规图（129–512px）'],
+    ['large', '大图（513–1024px）'],
+    ['huge', '超大图（>1024px）'],
+    ['unknown', '未知尺寸']
+  ];
+
+  function imageSizeBucket(item) {
+    const width = Number(item && item.width);
+    const height = Number(item && item.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return 'unknown';
+    const longest = Math.max(width, height);
+    if (longest <= 128) return 'icon';
+    if (longest <= 512) return 'small';
+    if (longest <= 1024) return 'large';
+    return 'huge';
+  }
+
+  function formatImageDimensions(item) {
+    const width = Number(item && item.width);
+    const height = Number(item && item.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return '未知尺寸';
+    return `${width}×${height}`;
+  }
+
+  function imageBucketLabel(grouping, key) {
+    if (grouping === 'size') {
+      const found = IMAGE_SIZE_BUCKETS.find(bucket => bucket[0] === key);
+      return found ? found[1] : '未知尺寸';
+    }
+    return audioBucketLabel('time', key);
+  }
+
+  function filteredImageItems() {
+    const images = state.images;
+    const query = String(images.search || '').trim().toLowerCase();
+    const items = Array.isArray(images.items) ? images.items : [];
+    return query
+      ? items.filter(item => `${item.name} ${item.codec} ${item.format} ${item.width || ''}x${item.height || ''}`.toLowerCase().includes(query))
+      : items;
+  }
+
+  function groupedImageItems() {
+    const items = filteredImageItems();
+    const grouping = state.imageTools.grouping || 'time';
+    if (grouping === 'none') return [{ key: 'all', label: '', showLabel: false, items }];
+    const map = new Map();
+    for (const item of items) {
+      const key = grouping === 'size' ? imageSizeBucket(item) : audioTimeBucket(item);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(item);
+    }
+    const order = (grouping === 'size' ? IMAGE_SIZE_BUCKETS : AUDIO_TIME_BUCKETS).map(bucket => bucket[0]);
+    return order.filter(key => map.has(key)).map(key => ({
+      key,
+      label: imageBucketLabel(grouping, key),
+      showLabel: true,
+      items: map.get(key)
+    }));
+  }
+
+  function imageSelectedIds() {
+    return Object.keys(state.images.selected || {}).filter(id => state.images.selected[id]);
+  }
+
+  function imageThumbURL(item) {
+    const internals = window.__TAURI_INTERNALS__;
+    if (!internals || typeof internals.convertFileSrc !== 'function' || !item || !item.id) return '';
+    try {
+      return internals.convertFileSrc(item.id, 'vstarimage');
+    } catch {
+      return '';
+    }
+  }
+
+  function imageCardHTML(item) {
+    const selected = Boolean(state.images.selected[item.id]);
+    const result = state.images.results[item.id];
+    const badge = result
+      ? (result.ok ? '<span class="audio-badge is-ok">已导出</span>' : '<span class="audio-badge is-error">导出失败</span>')
+      : '';
+    const errorLine = result && !result.ok ? `<div class="item-desc is-error">${escapeHTML(result.error || '导出失败')}</div>` : '';
+    const name = escapeHTML(item.name || '');
+    const url = escapeHTML(imageThumbURL(item));
+    const thumb = url
+      ? `<img loading="lazy" decoding="async" src="${url}" alt="${name}" data-image-thumb />`
+      : '<span class="image-thumb-fallback">无预览</span>';
+    return `<div class="image-card${selected ? ' selected' : ''}" data-image-row="${escapeHTML(item.id)}">
+      <div class="image-thumb">
+        ${thumb}
+        <input class="audio-check image-check" type="checkbox" data-image-check="${escapeHTML(item.id)}" ${selected ? 'checked' : ''} aria-label="选择图像 ${name}" />
+      </div>
+      <div class="image-card-body">
+        <div class="image-card-title mono" title="${name}">${name}</div>
+        <div class="audio-row-meta">
+          <span class="audio-badge">${escapeHTML(String(item.format || '').toUpperCase())}</span>
+          <span class="audio-badge">${escapeHTML(formatImageDimensions(item))}</span>
+          <span class="audio-badge">${escapeHTML(formatAudioSize(item.sizeBytes))}</span>
+        </div>
+        <div class="image-card-meta">
+          <span>${escapeHTML(formatAudioDate(item.mtimeMs))}</span>
+          ${badge}
+        </div>
+        ${errorLine}
+      </div>
+    </div>`;
+  }
+
+  function updateImageSelectionUI() {
+    const list = document.getElementById('imageList');
+    if (list) {
+      list.querySelectorAll('[data-image-check]').forEach(box => {
+        const selected = Boolean(state.images.selected[box.dataset.imageCheck]);
+        box.checked = selected;
+        box.closest('.image-card')?.classList.toggle('selected', selected);
+      });
+    }
+    const count = imageSelectedIds().length;
+    const hint = document.getElementById('imageSelectHint');
+    if (hint) hint.textContent = `已选 ${count} 个`;
+    const all = document.getElementById('imageSelectAll');
+    if (all) {
+      const filtered = filteredImageItems();
+      all.checked = filtered.length > 0 && filtered.every(item => state.images.selected[item.id]);
+      all.indeterminate = count > 0 && !all.checked;
+    }
+    renderImageExportState();
+  }
+
+  function renderImageExportState() {
+    const images = state.images;
+    const count = imageSelectedIds().length;
+    const busy = Boolean(images.exporting);
+    const exportBtn = document.getElementById('imageExportBtn');
+    if (exportBtn) exportBtn.disabled = busy || count === 0 || images.scanning;
+    const cancelBtn = document.getElementById('imageCancelExportBtn');
+    if (cancelBtn) cancelBtn.hidden = !busy;
+    const scanBtn = document.getElementById('scanImageBtn');
+    if (scanBtn) scanBtn.disabled = Boolean(images.scanning || busy);
+    const clearBtn = document.getElementById('clearImageCacheBtn');
+    if (clearBtn) clearBtn.disabled = Boolean(images.scanning || busy);
+    const bar = document.getElementById('imageExportProgress');
+    if (bar) {
+      bar.hidden = !busy;
+      bar.value = images.progress.total ? Math.round((images.progress.done / images.progress.total) * 100) : 0;
+    }
+    const summary = document.getElementById('imageExportSummary');
+    if (summary) {
+      if (busy) summary.textContent = `正在导出 ${images.progress.done} / ${images.progress.total}…`;
+      else if (images.lastExport) summary.textContent = images.lastExport;
+      else summary.textContent = count ? `已选 ${count} 张图像，点击右侧按钮开始导出。` : '先在上方选择要导出的图像。';
+    }
+  }
+
+  function renderImageList() {
+    const list = document.getElementById('imageList');
+    if (!list) return;
+    const images = state.images;
+    const groups = groupedImageItems();
+    const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+    const limit = Math.max(50, Number(images.limit) || 100);
+    const parts = [];
+    let rendered = 0;
+    for (const group of groups) {
+      if (rendered >= limit) break;
+      const shown = group.items.slice(0, limit - rendered);
+      rendered += shown.length;
+      if (group.showLabel) {
+        parts.push(`<div class="audio-group-head"><span class="audio-group-title">${escapeHTML(group.label)}</span><span class="audio-group-count">${group.items.length} 个</span></div>`);
+      }
+      parts.push(`<div class="image-grid">${shown.map(imageCardHTML).join('')}</div>`);
+    }
+    list.innerHTML = parts.join('');
+    const emptyEl = document.getElementById('imageEmpty');
+    if (emptyEl) {
+      emptyEl.hidden = total > 0;
+      const title = emptyEl.querySelector('.item-title');
+      const desc = emptyEl.querySelector('.item-desc');
+      if (title) title.textContent = images.scanned ? '没有符合条件的图像' : '还没有图像结果';
+      if (desc) {
+        desc.textContent = images.scanned
+          ? (images.items.length ? '换个关键词试试，或切换分类方式。' : 'Roblox 缓存中没有识别到图像。可以进入游戏让缩略图与贴图先被加载，再回来扫描。')
+          : '点击上方「扫描图像」，从 Roblox 缓存中识别游戏缩略图、图标与印花贴图。';
+      }
+    }
+    const more = document.getElementById('imageLoadMoreBtn');
+    if (more) {
+      more.hidden = rendered >= total;
+      more.textContent = `显示更多（剩余 ${Math.max(0, total - rendered)} 个）`;
+    }
+    const info = document.getElementById('imageRenderInfo');
+    if (info) {
+      info.textContent = total
+        ? `共 ${images.items.length} 张图像 · 当前列表 ${total} 张 · 已显示 ${rendered} 张`
+        : (images.scanned ? `共 ${images.items.length} 张图像` : '');
+    }
+    updateImageSelectionUI();
+  }
+
+  function renderImageScanSummary(scan) {
+    const summary = document.getElementById('imageScanSummary');
+    if (!summary) return;
+    const images = state.images;
+    if (!images.scanned) {
+      summary.textContent = '尚未扫描图像缓存。';
+      return;
+    }
+    const scannedFiles = scan?.scannedFiles ?? images.scannedFiles ?? 0;
+    const elapsed = scan?.elapsedMs ?? images.elapsedMs ?? 0;
+    const sized = images.items.filter(item => typeof item.width === 'number' && item.width > 0 && typeof item.height === 'number' && item.height > 0).length;
+    summary.textContent = `共检查 ${scannedFiles} 个缓存文件，识别出 ${images.items.length} 张图像（${sized} 张已解析尺寸）· 用时 ${(elapsed / 1000).toFixed(1)} 秒。`;
+  }
+
+  function renderImageSources() {
+    const list = document.getElementById('imageSourceList');
+    if (!list) return;
+    const sources = Array.isArray(state.images.sources) ? state.images.sources : [];
+    list.hidden = !sources.length;
+    list.innerHTML = sources.map(source => `<div class="m3e-list-item audio-source-item">
+      <div class="item-copy">
+        <div class="item-title">${escapeHTML(source.label)}</div>
+        <div class="item-desc audio-source-path">${escapeHTML(source.path)}</div>
+      </div>
+      <div class="audio-source-meta">
+        <span class="audio-badge${source.images ? ' is-ok' : ''}">${source.images} 张图像</span>
+        <span class="audio-badge">${source.files} 个文件</span>
+        ${source.cache ? '<span class="audio-badge">可清空</span>' : ''}
+      </div>
+    </div>`).join('');
+  }
+
+  function updateImageOutputHint() {
+    const hint = document.getElementById('imageOutputHint');
+    if (!hint) return;
+    const dir = String(state.imageTools.outputDir || '').trim();
+    const format = ['original', 'png', 'jpg'].includes(state.imageTools.format) ? state.imageTools.format : 'original';
+    const ext = format === 'original' ? 'webp' : format;
+    const base = dir || '导出目录';
+    hint.textContent = `按「日期 / 尺寸」分文件夹保存：${base}\\2026-12-20\\常规图（129–512px）\\图片.${ext}`;
+  }
+
+  function syncImageControls() {
+    const tools = state.imageTools;
+    const formatSel = document.getElementById('selImageFormat');
+    if (formatSel) formatSel.value = ['original', 'png', 'jpg'].includes(tools.format) ? tools.format : 'original';
+    const outputInput = document.getElementById('imageOutputDirInput');
+    if (outputInput) outputInput.value = tools.outputDir || '';
+    const customInput = document.getElementById('imageCustomDirInput');
+    if (customInput) customInput.value = tools.customDir || '';
+    document.querySelectorAll('#imageGroupingChips m3e-button-segment').forEach(segment => {
+      segment.checked = (segment.dataset.grouping || 'time') === (tools.grouping || 'time');
+    });
+  }
+
+  function renderImageTools() {
+    syncImageControls();
+    renderImageScanSummary();
+    renderImageSources();
+    updateImageOutputHint();
+    renderImageList();
+  }
+
+  function applyImageScan(scan) {
+    const images = state.images;
+    images.items = Array.isArray(scan.items) ? scan.items : [];
+    images.sources = Array.isArray(scan.sources) ? scan.sources : [];
+    images.scanned = true;
+    images.scanning = false;
+    images.exporting = false;
+    images.limit = 100;
+    images.search = '';
+    images.selected = {};
+    images.results = {};
+    images.progress = { done: 0, total: 0 };
+    images.lastExport = '';
+    images.scannedFiles = Number(scan.scannedFiles) || 0;
+    images.elapsedMs = Number(scan.elapsedMs) || 0;
+    images.defaultOutputDir = scan.defaultOutputDir || '';
+    const searchInput = document.getElementById('imageSearchInput');
+    if (searchInput) searchInput.value = '';
+    if (images.defaultOutputDir && !state.imageTools.outputDir) {
+      state.imageTools.outputDir = images.defaultOutputDir;
+      const outputInput = document.getElementById('imageOutputDirInput');
+      if (outputInput) outputInput.value = images.defaultOutputDir;
+    }
+    renderImageScanSummary(scan);
+    renderImageSources();
+    updateImageOutputHint();
+    renderImageList();
+  }
+
+  async function scanImages() {
+    const images = state.images;
+    if (images.scanning || images.exporting) return;
+    if (!isTauri) {
+      showSnackbar('请在 VStarstrap 桌面版中扫描 Roblox 缓存', 'alert');
+      return;
+    }
+    images.scanning = true;
+    renderImageExportState();
+    const summary = document.getElementById('imageScanSummary');
+    if (summary) summary.textContent = '正在扫描 Roblox 图像缓存，请稍候…';
+    try {
+      const extraDirs = state.imageTools.customDir ? [state.imageTools.customDir] : [];
+      const scan = await tauri.call('scan_images', { extraDirs });
+      if (!scan) throw new Error('没有收到扫描结果');
+      applyImageScan(scan);
+      showSnackbar(`已识别 ${scan.items.length} 张图像（用时 ${((scan.elapsedMs || 0) / 1000).toFixed(1)} 秒）`);
+    } catch (error) {
+      showSnackbar(`扫描失败：${error?.message || error}`, 'alert');
+      if (summary) summary.textContent = `扫描失败：${String(error?.message || error)}`;
+    } finally {
+      images.scanning = false;
+      renderImageExportState();
+    }
+  }
+
+  async function clearImageCache() {
+    const images = state.images;
+    if (images.scanning || images.exporting) return;
+    if (!isTauri) {
+      showSnackbar('请在 VStarstrap 桌面版中清理缓存', 'alert');
+      return;
+    }
+    const ok = await confirmAction('清空 Roblox 缓存中的图像？只会删除 rbx-storage 与临时缓存里已识别的图像文件，不影响 Roblox 客户端安装文件与内置贴图。清理后进入游戏重新加载缩略图与贴图，再回来扫描即可只看到刚加载的图像。');
+    if (!ok) return;
+    images.scanning = true;
+    renderImageExportState();
+    const summary = document.getElementById('imageScanSummary');
+    if (summary) summary.textContent = '正在清理 Roblox 图像缓存…';
+    try {
+      const result = await tauri.call('clear_image_cache', { extraDirs: state.imageTools.customDir ? [state.imageTools.customDir] : [] });
+      if (!result) throw new Error('没有收到清理结果');
+      applyImageScan(result.scan);
+      const failed = Array.isArray(result.failed) ? result.failed.length : 0;
+      showSnackbar(`已删除 ${result.removed} 张缓存图像，释放 ${formatAudioSize(result.freedBytes)}${failed ? `；${failed} 个删除失败` : ''}`);
+    } catch (error) {
+      showSnackbar(`清理缓存失败：${error?.message || error}`, 'alert');
+      if (summary) summary.textContent = `清理失败：${String(error?.message || error)}`;
+    } finally {
+      images.scanning = false;
+      renderImageExportState();
+    }
+  }
+
+  function setImageSelection(id, checked) {
+    if (!id) return;
+    if (checked) state.images.selected[id] = true;
+    else delete state.images.selected[id];
+    updateImageSelectionUI();
+  }
+
+  function onImageProgress(payload) {
+    const images = state.images;
+    if (!images.exporting) return;
+    const done = Number(payload.done) || 0;
+    const total = Number(payload.total) || images.progress.total || 0;
+    images.progress = { done, total };
+    if (payload.id) {
+      images.results[payload.id] = payload.ok
+        ? { ok: true, output: payload.output || '' }
+        : { ok: false, error: payload.error || '导出失败' };
+    }
+    const bar = document.getElementById('imageExportProgress');
+    if (bar) {
+      bar.hidden = false;
+      bar.value = total ? Math.round((done / total) * 100) : 0;
+    }
+    const summary = document.getElementById('imageExportSummary');
+    if (summary) summary.textContent = `正在导出 ${done} / ${total}…`;
+  }
+
+  async function exportSelectedImages() {
+    const images = state.images;
+    if (images.scanning || images.exporting) return;
+    const ids = imageSelectedIds();
+    if (!ids.length) {
+      showSnackbar('请先勾选要导出的图像', 'alert');
+      return;
+    }
+    if (!isTauri) {
+      showSnackbar('请在 VStarstrap 桌面版中导出图像', 'alert');
+      return;
+    }
+    const outputDir = String(state.imageTools.outputDir || '').trim();
+    if (!outputDir) {
+      showSnackbar('请先选择导出目录', 'alert');
+      return;
+    }
+    if (ids.length > 50 && !await confirmAction(`将导出 ${ids.length} 张图像，转换为 PNG / JPG 时需要逐张处理，可能需要几分钟。继续吗？`)) return;
+    images.exporting = true;
+    images.progress = { done: 0, total: ids.length };
+    images.lastExport = '';
+    images.results = {};
+    renderImageList();
+    try {
+      const result = await tauri.call('export_images', { ids, format: state.imageTools.format, outputDir });
+      if (!result) throw new Error('没有收到导出结果');
+      const failed = Array.isArray(result.failed) ? result.failed.length : 0;
+      const exported = Number(result.exported) || 0;
+      images.lastExport = `导出${result.cancelled ? '已取消' : '完成'}：成功 ${exported} 张${failed ? `，失败 ${failed} 张` : ''}，位置 ${result.outputDir || outputDir}`;
+      showSnackbar(`已导出 ${exported} 张图像${failed ? `，${failed} 张失败` : ''}`, failed ? 'alert' : 'checkCircle');
+    } catch (error) {
+      images.lastExport = `导出失败：${String(error?.message || error)}`;
+      showSnackbar(`导出失败：${error?.message || error}`, 'alert');
+    } finally {
+      images.exporting = false;
+      renderImageExportState();
+      renderImageList();
+    }
+  }
+
+  function bindImageTools() {
+    document.getElementById('scanImageBtn').addEventListener('click', () => { void scanImages(); });
+    document.getElementById('clearImageCacheBtn').addEventListener('click', () => { void clearImageCache(); });
+
+    const customInput = document.getElementById('imageCustomDirInput');
+    customInput.addEventListener('input', () => {
+      state.imageTools.customDir = customInput.value.trim();
+      markDirty(true);
+    });
+    document.getElementById('imageCustomDirBtn').addEventListener('click', async () => {
+      const picked = await pickAudioDirectory(state.imageTools.customDir);
+      if (!picked) return;
+      state.imageTools.customDir = picked;
+      customInput.value = picked;
+      markDirty(true);
+    });
+
+    const searchInput = document.getElementById('imageSearchInput');
+    searchInput.addEventListener('input', () => {
+      state.images.search = searchInput.value;
+      state.images.limit = 100;
+      renderImageList();
+    });
+    document.getElementById('imageSearchBar').addEventListener('clear', () => {
+      state.images.search = '';
+      searchInput.value = '';
+      state.images.limit = 100;
+      renderImageList();
+    });
+
+    document.querySelectorAll('#imageGroupingChips m3e-button-segment').forEach(segment => {
+      segment.addEventListener('change', () => {
+        if (!segment.checked) return;
+        state.imageTools.grouping = segment.dataset.grouping || 'time';
+        state.images.limit = 100;
+        markDirty(true);
+        renderImageList();
+      });
+    });
+
+    document.getElementById('imageSelectAll').addEventListener('change', event => {
+      const checked = Boolean(event.currentTarget.checked);
+      for (const item of filteredImageItems()) {
+        if (checked) state.images.selected[item.id] = true;
+        else delete state.images.selected[item.id];
+      }
+      updateImageSelectionUI();
+    });
+    document.getElementById('imageClearSelectionBtn').addEventListener('click', () => {
+      state.images.selected = {};
+      updateImageSelectionUI();
+    });
+    const imageList = document.getElementById('imageList');
+    imageList.addEventListener('change', event => {
+      const box = event.target.closest('[data-image-check]');
+      if (box) setImageSelection(box.dataset.imageCheck, box.checked);
+    });
+    imageList.addEventListener('click', event => {
+      if (event.target.closest('input[type="checkbox"]')) return;
+      const card = event.target.closest('[data-image-row]');
+      if (card) setImageSelection(card.dataset.imageRow, !state.images.selected[card.dataset.imageRow]);
+    });
+    imageList.addEventListener('error', event => {
+      if (event.target && event.target.tagName === 'IMG') event.target.classList.add('failed');
+    }, true);
+    document.getElementById('imageLoadMoreBtn').addEventListener('click', () => {
+      state.images.limit = Math.max(50, Number(state.images.limit) || 100) + 100;
+      renderImageList();
+    });
+
+    document.getElementById('selImageFormat').addEventListener('change', event => {
+      const value = event.target?.value;
+      state.imageTools.format = ['original', 'png', 'jpg'].includes(value) ? value : 'original';
+      updateImageOutputHint();
+      markDirty(true);
+    });
+    const outputInput = document.getElementById('imageOutputDirInput');
+    outputInput.addEventListener('input', () => {
+      state.imageTools.outputDir = outputInput.value.trim();
+      updateImageOutputHint();
+      markDirty(true);
+    });
+    document.getElementById('imageOutputDirBtn').addEventListener('click', async () => {
+      const picked = await pickAudioDirectory(state.imageTools.outputDir || state.images.defaultOutputDir || '');
+      if (!picked) return;
+      state.imageTools.outputDir = picked;
+      outputInput.value = picked;
+      updateImageOutputHint();
+      markDirty(true);
+    });
+
+    document.getElementById('imageExportBtn').addEventListener('click', () => { void exportSelectedImages(); });
+    document.getElementById('imageCancelExportBtn').addEventListener('click', () => {
+      if (!state.images.exporting) return;
+      void tauri.call('cancel_image_export').catch(() => {});
+      const summary = document.getElementById('imageExportSummary');
+      if (summary) summary.textContent = '正在取消导出…';
+    });
   }
 
   /* ── FastFlags diagnostics ──────────────────────────────────────────── */
@@ -1817,7 +2932,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       fontScope: state.fontScope,
       deployment: clone(state.deployment),
       profiles: clone(state.profiles),
-      activeProfile: state.activeProfile || ''
+      activeProfile: state.activeProfile || '',
+      audioTools: clone(state.audioTools),
+      imageTools: clone(state.imageTools)
     };
   }
 
@@ -2589,6 +3706,12 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
     // About page
     bindAboutPage();
+
+    // Tools: Roblox cached audio extraction
+    bindAudioTools();
+
+    // Tools: Roblox cached image / decal extraction
+    bindImageTools();
   }
 
   function openExternalUrl(url) {
@@ -2625,6 +3748,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     void gameFonts.render();
     renderCacheItems();
     renderProfiles();
+    renderAudioTools();
+    renderImageTools();
     updateKPIs();
     switchPage(state.activePage);
   }
