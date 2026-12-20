@@ -38,6 +38,8 @@ pub(crate) struct Preferences {
     shortcut: String,
     save_shortcut: String,
     auto_replay: bool,
+    /// Replay window in seconds: one of [`REPLAY_SECONDS`], 120 by default.
+    replay_seconds: u16,
     hud: bool,
     hud_region: bool,
     hud_performance: bool,
@@ -47,6 +49,9 @@ pub(crate) struct Preferences {
     hud_compact: bool,
     monitor_fallback: bool,
 }
+/// Replay lengths offered by the launcher. Kept in sync with the appearance
+/// settings panel; the default is two minutes.
+pub(crate) const REPLAY_SECONDS: [u16; 7] = [30, 60, 90, 120, 180, 300, 600];
 impl Default for Preferences {
     fn default() -> Self {
         Self {
@@ -54,6 +59,7 @@ impl Default for Preferences {
             shortcut: "Alt+F".into(),
             save_shortcut: "Alt+Shift+S".into(),
             auto_replay: true,
+            replay_seconds: 120,
             hud: true,
             hud_region: true,
             hud_performance: true,
@@ -104,6 +110,9 @@ impl Preferences {
         if self.hud_opacity > 100 {
             return Err("胶囊背景不透明度应为 0–100%".into());
         }
+        if !REPLAY_SECONDS.contains(&self.replay_seconds) {
+            return Err("回放时长只能选择 30、60、90、120、180、300 或 600 秒".into());
+        }
         if chord(&self.shortcut)? == chord(&self.save_shortcut)? {
             return Err("菜单和回放不能使用相同的快捷键".into());
         }
@@ -124,6 +133,12 @@ pub(crate) struct Room {
     pub place_id: String,
     pub job_id: String,
     pub link: Option<String>,
+    /// Server relay address, used for the location hint and the server sheet.
+    pub server_ip: String,
+    /// Joined through a private-server or reserved-server flow.
+    pub restricted: bool,
+    /// Teleported into a reserved server rather than a private server.
+    pub reserved: bool,
 }
 
 impl Room {
@@ -351,9 +366,21 @@ pub(crate) fn overlay_snapshot(window: WebviewWindow) -> Result<Value, String> {
         }
         let target = *lock(&state.target);
         if settings.tracking {
-            data["room"] = json!(lock(&state.room)
-                .as_ref()
-                .filter(|r| target.is_some_and(|p| r.pid == p.pid)));
+            let room = lock(&state.room);
+            let visible = room.as_ref().filter(|r| target.is_some_and(|p| r.pid == p.pid));
+            data["room"] = match visible {
+                Some(room) => {
+                    // The drawer shows live readings, while the stored Room keeps
+                    // measurements out of equality checks and recent history.
+                    let (fps, ping) = room.metrics.values(chrono::Utc::now().timestamp_millis());
+                    let mut value = json!(room);
+                    value["pingMs"] = json!(ping);
+                    value["fps"] = json!(fps);
+                    value["connectMs"] = json!(room.metrics.connect_ms);
+                    value
+                }
+                None => Value::Null,
+            };
         }
         data["capture"] = json!(state.capture.status_for(target));
     }
@@ -558,6 +585,9 @@ mod tests {
             place_id: "123".into(),
             job_id: job.into(),
             link: Some(crate::discord::join_url("123", job)),
+            server_ip: String::new(),
+            restricted: false,
+            reserved: false,
         };
         assert_eq!(
             room.uri(false),

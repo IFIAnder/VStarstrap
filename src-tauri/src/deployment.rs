@@ -226,8 +226,28 @@ pub async fn check_update_internal(app: &AppHandle, channel: &str) -> Result<Upd
     ensure_not_cancelled(app)?;
     let current = local(&root, target);
     let damaged = current.is_none() && installation::status(&root, target) == "damaged";
-    let prepared = install(app, &http, &root, target, channel, &latest).await?;
+    let prepared = install(app, &http, &root, target, channel, &latest, false).await?;
     let message = update_message(channel, current.as_ref(), &latest, damaged, prepared.rebuilt);
+    Ok(UpdateResult {
+        channel: channel.into(), local_version: Some(latest.version.clone()),
+        latest_version: Some(latest.version), update_available: false,
+        checked_at: Utc::now().to_rfc3339(), message,
+    })
+}
+
+// Force reinstall: ignore the locally verified copy and fetch the current
+// version again. Used when the client is suspected damaged or misbehaving.
+pub async fn reinstall_internal(app: &AppHandle, target: Target, channel: &str) -> Result<UpdateResult, String> {
+    let root = data_dir(app)?.join("clients").join(target.api()).join(channel);
+    guard_path(&root.join("current.json"))?;
+    require_stopped(target)?;
+    let name = match target { Target::Player => "Player", Target::Studio => "Studio" };
+    progress(app, 3, &format!("正在准备重装 {name}"), channel)?;
+    let http = client()?;
+    let latest = fetch_version(app, &http, target, channel).await?;
+    ensure_not_cancelled(app)?;
+    install(app, &http, &root, target, channel, &latest, true).await?;
+    let message = format!("{channel} · 已重新安装 {name} {}", latest.version);
     Ok(UpdateResult {
         channel: channel.into(), local_version: Some(latest.version.clone()),
         latest_version: Some(latest.version), update_available: false,
@@ -545,11 +565,11 @@ pub fn mark_failed_launch(dir: &Path, target: Target) -> Result<(), String> {
 }
 
 async fn install(app: &AppHandle, http: &reqwest::Client, root: &Path, target: Target,
-    channel: &str, version: &Version) -> Result<PreparedClient, String> {
+    channel: &str, version: &Version, force: bool) -> Result<PreparedClient, String> {
     let upload = &version.client_version_upload;
     let dest = root.join(upload);
     guard_path(&dest)?;
-    let reused = installation::reusable(&dest, target, |exe| {
+    let reused = !force && installation::reusable(&dest, target, |exe| {
         progress(app, 5, "正在核对本地客户端", "验证 Roblox 数字签名")?;
         verify_publisher(exe, &|| ensure_not_cancelled(app))
     })?;
@@ -658,7 +678,7 @@ pub async fn prepare(app:&AppHandle,target:Target,channel:&str,auto:bool,pinned:
         }
     };
     ensure_not_cancelled(app)?;
-    install(app, &http, &root, target, channel, &version).await
+    install(app, &http, &root, target, channel, &version, false).await
 }
 
 pub async fn install_custom(
@@ -686,7 +706,7 @@ pub async fn install_custom(
         version: label,
         client_version_upload: hash,
     };
-    let prepared = install(app, &http, &root, target, &channel, &version).await?;
+    let prepared = install(app, &http, &root, target, &channel, &version, false).await?;
     Ok(json!({
         "target": target.api(),
         "channel": channel,

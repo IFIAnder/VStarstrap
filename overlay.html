@@ -28,13 +28,17 @@
             <div class="room-caption">
               <h2 id="experience">Roblox Player</h2>
               <p class="location" id="region">等待加入服务器</p>
-              <div class="room-meta"><span id="serverType" hidden></span><span id="playTime" hidden><span class="ico" data-ico="clock"></span><span id="elapsed"></span></span></div>
+              <div class="room-meta"><span id="serverType" hidden></span><span id="playTime" hidden><span class="ico" data-ico="clock"></span><span id="elapsed"></span></span><span id="roomPing" hidden><span class="ico" data-ico="gauge"></span><span id="pingText"></span></span><span id="roomFps" hidden><span class="ico" data-ico="gauge"></span><span id="fpsText"></span></span></div>
             </div>
             <m3e-icon-button id="details" aria-label="房间信息" aria-controls="roomIds" aria-expanded="false" hidden><span class="ico" data-ico="chevronDown"></span></m3e-icon-button>
           </div>
           <dl id="roomIds" hidden>
             <dt>Place ID</dt><dd><span id="place"></span><m3e-icon-button aria-label="复制 Place ID" data-copy="placeId"><span class="ico sm" data-ico="copy"></span></m3e-icon-button></dd>
             <dt>Job ID</dt><dd><span id="job"></span><m3e-icon-button aria-label="复制 Job ID" data-copy="jobId"><span class="ico sm" data-ico="copy"></span></m3e-icon-button></dd>
+            <dt>服务器类型</dt><dd><span id="serverKind"></span></dd>
+            <dt>服务器 IP</dt><dd><span id="serverIp"></span><m3e-icon-button aria-label="复制服务器 IP" data-copy="serverIp"><span class="ico sm" data-ico="copy"></span></m3e-icon-button></dd>
+            <dt>Ping</dt><dd><span id="pingValue"></span></dd>
+            <dt>FPS</dt><dd><span id="fpsValue"></span></dd>
             <dt id="linkLabel">直连链接</dt><dd id="roomLink"><span id="link"></span><m3e-icon-button aria-label="复制直连链接" data-copy="link"><span class="ico sm" data-ico="copy"></span></m3e-icon-button></dd>
           </dl>
           <m3e-button-group variant="connected" id="roomActions" aria-label="公开服务器操作" hidden>

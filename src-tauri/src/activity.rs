@@ -127,6 +127,7 @@ struct Candidate {
     seen: Instant,
     started: i64,
     restricted: bool,
+    reserved: bool,
 }
 
 struct PlayTime {
@@ -143,6 +144,7 @@ struct Signals {
     pending: Option<Candidate>,
     clock: Option<PlayTime>,
     restricted: bool,
+    reserved: bool,
 }
 enum Signal {
     Leave,
@@ -159,6 +161,7 @@ impl Signals {
             pending:None,
             clock:None,
             restricted:false,
+            reserved:false,
         }
     }
 
@@ -176,6 +179,7 @@ impl Signals {
             self.pending = None;
             self.clock = None;
             self.restricted = false;
+            self.reserved = false;
             return Some(Signal::Leave);
         }
         if line.contains("[FLog::Network] Time to disconnect replication data") {
@@ -194,10 +198,13 @@ impl Signals {
         if line.contains("[FLog::GameJoinUtil] GameJoinUtil::joinGamePostPrivateServer")
             || line.contains("[FLog::GameJoinUtil] GameJoinUtil::initiateTeleportToReservedServer")
         {
+            let reserved = line.contains("initiateTeleportToReservedServer");
             if let Some(game) = &mut self.pending {
                 game.restricted = true;
+                game.reserved |= reserved;
             } else {
                 self.restricted = true;
+                self.reserved |= reserved;
             }
             return None;
         }
@@ -212,6 +219,7 @@ impl Signals {
                 seen: Instant::now(),
                 started: time,
                 restricted: std::mem::take(&mut self.restricted),
+                reserved: std::mem::take(&mut self.reserved),
             });
             return None;
         }
@@ -354,6 +362,59 @@ fn record(app:&AppHandle,game:&RecentGame,new:bool)->Result<(),String>{
     Ok(())
 }
 
+/// Persists one finished session and updates the per-game totals. Totals are
+/// derived from finished sessions so an interrupted session never counts twice.
+fn record_history(app:&AppHandle,session:&Session)->Result<(),String>{
+    let state=app.state::<RuntimeState>();
+    let _guard=lock(&state.config);
+    let prefs=lock(&state.tracking);
+    if prefs.since.is_none(){return Ok(());}
+    let duration=session.began.elapsed().as_secs().max(1);
+    let now=Utc::now().to_rfc3339();
+    let started=chrono::DateTime::<Utc>::from_timestamp(session.started,0)
+        .map(|t|t.to_rfc3339())
+        .unwrap_or_else(||now.clone());
+    let title=session.entry.title.clone();
+    let id=session.entry.id.clone();
+    let region=session.entry.region.clone();
+    let letter=session.entry.letter.clone();
+    let mut config=read_config(app)?;
+    let mut history=game_history_from_config(&config);
+    history.insert(0,GameHistoryEntry{
+        id:id.clone(),title:title.clone(),started,duration_secs:duration,region,letter:letter.clone(),
+    });
+    history.truncate(200);
+    let mut stats=game_stats_from_config(&config);
+    match stats.iter_mut().find(|s|s.id==id) {
+        Some(stat)=>{
+            stat.title=title;
+            stat.letter=letter;
+            stat.total_secs=stat.total_secs.saturating_add(duration);
+            stat.sessions=stat.sessions.saturating_add(1);
+            stat.last_played=now;
+        }
+        None=>stats.insert(0,GameStat{id,title,total_secs:duration,sessions:1,last_played:now,letter}),
+    }
+    stats.sort_by(|a,b|b.last_played.cmp(&a.last_played));
+    stats.truncate(200);
+    config["gameHistory"]=json!(history);
+    config["gameStats"]=json!(stats);
+    write_config(app,&config)?;
+    let _=app.emit("vstarstrap:game-history-updated",json!({"history":history,"stats":stats}));
+    Ok(())
+}
+
+/// Ends the current session, recording it once. Returns whether one existed.
+fn end_session(app:&AppHandle,session:&mut Option<Session>)->bool{
+    match session.take() {
+        Some(finished)=>{
+            if let Err(e)=record_history(app,&finished){toast(app,&format!("更新游戏历史失败：{e}"));}
+            true
+        }
+        None=>false,
+    }
+}
+
 struct Session {
     player: Option<u32>,
     metrics: overlay::Metrics,
@@ -366,6 +427,10 @@ struct Session {
     public_link: Option<String>,
     join_status: Option<&'static str>,
     started: i64,
+    began: Instant,
+    server_ip: Ipv4Addr,
+    restricted: bool,
+    reserved: bool,
     experience: Experience,
     location: Option<mpsc::Receiver<String>>,
 }
@@ -378,7 +443,7 @@ impl Session {
         prefs: &Preferences,
         catalog: &Catalog,
     ) -> Self {
-        let Candidate { place, universe, job, ip, started, restricted, metrics, .. } = joined;
+        let Candidate { place, universe, job, ip, started, restricted, reserved, metrics, .. } = joined;
         let experience = catalog.start(place, universe);
         let entry = RecentGame {
             id: place.to_string(),
@@ -411,7 +476,8 @@ impl Session {
         let player=running(Target::Player.exe()).ok().and_then(|ids|match ids.as_slice(){ [pid]=>Some(*pid), _=>None });
         Self {
             player, job, announced: false, entry, public_link, join_status: None,
-            started, experience, location, metrics,
+            started, began: Instant::now(), server_ip: ip, restricted, reserved,
+            experience, location, metrics,
             #[cfg(windows)]
             ping: overlay::ServerPing::new(ip),
             notice_pending: player.map(|_| Instant::now()),
@@ -465,6 +531,7 @@ impl Session {
             overlay::room(app, self.player.map(|pid|overlay::Room {
                 pid, title:self.entry.title.clone(), region:self.entry.region.clone(), place_id:self.entry.id.clone(),
                 job_id:self.job.clone(), link:self.public_link.clone(), started:self.started, metrics,
+                server_ip:self.server_ip.to_string(), restricted:self.restricted, reserved:self.reserved,
             }));
         } else if let Some(pid) = self.player {
             overlay::update_metrics(app, pid, &self.job, metrics);
@@ -518,7 +585,7 @@ fn watch(app:AppHandle){
         let prefs=lock(&state.tracking).clone();
         let preference_changed=prefs.since!=previous;
         if preference_changed {
-            if session.take().is_some() {publish(&app,None,Change::Other);}
+            if end_session(&app,&mut session) {publish(&app,None,Change::Other);}
             discord.clear();
             previous=prefs.since;
             catalog=Catalog::default();
@@ -528,7 +595,7 @@ fn watch(app:AppHandle){
         let next_root=roblox_root().map(|p|p.join("logs"));
         let root_changed=next_root!=root;
         if root_changed {
-            if session.take().is_some(){discord.clear();publish(&app,None,Change::Other);}
+            if end_session(&app,&mut session){discord.clear();publish(&app,None,Change::Other);}
             root=next_root;
             signals=Signals::new();
             tail=Tail::default();
@@ -562,13 +629,16 @@ fn watch(app:AppHandle){
         if let Some((rotated,bytes))=Tail::newest(root,Some(since)).and_then(|p|tail.read(p,1024*1024).ok()) {
             if rotated {
                 signals=Signals::new();
-                if session.take().is_some(){discord.clear();publish(&app,None,Change::Other);}
+                if end_session(&app,&mut session){discord.clear();publish(&app,None,Change::Other);}
             }
             let now = Utc::now().timestamp_millis();
             for line in String::from_utf8_lossy(&bytes).lines() {
                 match signals.parse(line,since){
-                    Some(Signal::Join(candidate))=>session=Some(Session::begin(&app,candidate,http.as_ref(),&prefs,&catalog)),
-                    Some(Signal::Leave) if session.take().is_some()=>{discord.clear();publish(&app,None,Change::Other);}
+                    Some(Signal::Join(candidate))=>{
+                        end_session(&app,&mut session);
+                        session=Some(Session::begin(&app,candidate,http.as_ref(),&prefs,&catalog));
+                    }
+                    Some(Signal::Leave) if end_session(&app,&mut session)=>{discord.clear();publish(&app,None,Change::Other);}
                     _=> if let Some(game) = session.as_mut().filter(|s| s.player.is_some()) {
                         game.metrics.observe(line, game.started, now);
                     }
@@ -579,7 +649,7 @@ fn watch(app:AppHandle){
         if session.is_some() && last_poll.elapsed()>Duration::from_secs(5) {
             last_poll=Instant::now();
             if running(Target::Player.exe()).is_ok_and(|ids|ids.is_empty()) || !tail.path.is_file() {
-                session=None;
+                end_session(&app,&mut session);
                 signals=Signals::new();
                 discord.clear();
                 publish(&app,None,Change::Other);

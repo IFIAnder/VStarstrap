@@ -18,7 +18,15 @@ const { hydrate, svg } = window.VStarstrapIcons;
 hydrate();
 let room, mixer, lastCaptureMessage, feedbackTimer, updateId = 0;
 let recordingStart, latestCapture, timer, iconRequest = 0, captureRevision = 0;
-const copyNames = { placeId: 'Place ID', jobId: 'Job ID', link: '直连链接' };
+const copyNames = { placeId: 'Place ID', jobId: 'Job ID', link: '直连链接', serverIp: '服务器 IP' };
+// Server type follows how the join was made: private-server links and reserved
+// teleports have no public join URL, everything else is a public server.
+function serverKind(room) {
+  if (!room) return '';
+  if (room.link) return '公开服务器';
+  if (room.reserved) return '保留服务器';
+  return room.restricted ? '私人服务器' : '非公开服务器';
+}
 let visible = false;
 let autoReplay = true;
 const drawer = $('drawer');
@@ -65,6 +73,12 @@ async function loadIcon() {
     if (request === iconRequest) image.hidden = false;
   } catch { /* The local brand mark remains visible when artwork is unavailable. */ }
 }
+function replayText(seconds) {
+  if (seconds < 60) return `${seconds} 秒`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest ? `${minutes} 分 ${rest} 秒` : `${minutes} 分钟`;
+}
 function renderCapture(status = {}) {
   const { recording, replay, encoder, pending, monitor, seconds = 0, saving, message } = status;
   recordingStart = recording && Number.isFinite(status.recordingElapsedMs) ? performance.now() - status.recordingElapsedMs : null;
@@ -75,13 +89,13 @@ function renderCapture(status = {}) {
     $('record').toggleAttribute('data-recording', Boolean(recording));
   }
   $('record').disabled = !desktop;
-  $('saveLabel').textContent = saving ? '正在保存…' : replay && seconds ? `保存最近 ${seconds} 秒` : '保存回放';
+  $('saveLabel').textContent = saving ? '正在保存…' : replay && seconds ? `保存最近 ${replayText(seconds)}` : '保存回放';
   $('save').disabled = !desktop || !autoReplay || !replay || pending || !seconds || saving;
   $('saveChord').hidden = !autoReplay || !replay;
   $('replayStatus').textContent = !autoReplay ? '未开启' :
     !replay ? (message && !message.startsWith('已保存') ? '回放不可用' : '未在缓冲') :
     pending || !seconds ? '正在缓冲回放…' :
-    saving ? '正在保存…' : `已缓冲 ${seconds} 秒`;
+    saving ? '正在保存…' : `已缓冲 ${replayText(seconds)}`;
   $('encoder').textContent = pending ? '正在准备采集…' : encoder ? `${monitor ? '显示器' : '窗口'} · ${encoder}` : '';
   if (visible && message && message !== lastCaptureMessage) feedback(message, !message.startsWith('已保存') && !message.startsWith('正在'));
   if (visible) lastCaptureMessage = message;
@@ -99,14 +113,28 @@ function render({ theme, prefs, layout, room: current, rpc, rpcAvailable, tracki
   }
   $('details').hidden = !room;
   $('roomActions').hidden = !room?.link;
+  const kind = serverKind(room);
+  const pingMs = room && Number.isFinite(room.pingMs) ? room.pingMs : null;
+  const connectMs = room && Number.isFinite(room.connectMs) ? room.connectMs : null;
+  const pingText = pingMs != null ? `Ping ${pingMs} ms` : connectMs != null ? `建连 ${connectMs} ms` : '';
+  const pingValue = pingMs != null ? `${pingMs} ms` : connectMs != null ? `建连 ${connectMs} ms` : '';
+  const fpsText = room && Number.isFinite(room.fps) ? `${room.fps} FPS` : '';
   $('experience').textContent = $('experience').title = room?.title || 'Roblox Player';
-  $('region').textContent = !tracking ? '在「集成」开启活动追踪以识别房间' : !room ? '等待加入服务器' : room.region;
+  $('region').textContent = !tracking ? '在「集成」开启活动追踪以识别房间' : !room ? '等待加入服务器' : room.region || '地区未知';
   $('region').hidden = !$('region').textContent;
   $('serverType').hidden = !room;
-  $('serverType').textContent = room?.link ? '公开服务器' : '非公开服务器';
+  $('serverType').textContent = kind;
   $('playTime').hidden = !room?.started;
+  $('roomPing').hidden = !pingText;
+  $('pingText').textContent = pingText;
+  $('roomFps').hidden = !fpsText;
+  $('fpsText').textContent = fpsText;
   $('place').textContent = room?.placeId || '';
   $('job').textContent = room?.jobId || '';
+  $('serverKind').textContent = kind;
+  $('serverIp').textContent = room?.serverIp || '';
+  $('pingValue').textContent = pingValue || '—';
+  $('fpsValue').textContent = fpsText || '—';
   $('link').textContent = room?.link || '';
   $('linkLabel').hidden = $('roomLink').hidden = !room?.link;
   $('copy').disabled = $('rejoin').disabled = $('rematch').disabled = !room?.link;

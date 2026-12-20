@@ -36,7 +36,7 @@ pub(super) struct Status {
     pub replay: bool,
     pub saving: bool,
     pub monitor: bool,
-    pub seconds: u8,
+    pub seconds: u16,
     #[serde(skip)]
     pub display: usize,
     #[serde(skip)]
@@ -105,12 +105,14 @@ enum Message {
     AudioError(usize, String),
     Record,
     SetReplay(bool),
+    SetReplaySeconds(u16),
     Save,
     Stop,
 }
 struct Worker {
     player: Player,
     replay: bool,
+    replay_seconds: u16,
     stop: Arc<AtomicBool>,
     tx: SyncSender<Message>,
     join: thread::JoinHandle<()>,
@@ -219,10 +221,20 @@ impl Recorder {
             {
                 active.stop();
                 session.gate.attempted = None;
-            } else if active.replay != replay {
+            } else {
                 // A preference change must not interrupt manual recording.
-                if active.tx.try_send(Message::SetReplay(replay)).is_ok() {
+                if active.replay != replay
+                    && active.tx.try_send(Message::SetReplay(replay)).is_ok()
+                {
                     active.replay = replay;
+                }
+                if active.replay_seconds != prefs.replay_seconds
+                    && active
+                        .tx
+                        .try_send(Message::SetReplaySeconds(prefs.replay_seconds))
+                        .is_ok()
+                {
+                    active.replay_seconds = prefs.replay_seconds;
                 }
             }
             return;
@@ -235,6 +247,7 @@ impl Recorder {
                     false,
                     true,
                     prefs.monitor_fallback,
+                    prefs.replay_seconds,
                 ));
             }
         }
@@ -280,6 +293,7 @@ impl Recorder {
             true,
             replay,
             prefs.monitor_fallback,
+            prefs.replay_seconds,
         ));
         Ok(())
     }
@@ -289,6 +303,7 @@ impl Recorder {
         recording: bool,
         replay: bool,
         fallback: bool,
+        replay_seconds: u16,
     ) -> Worker {
         let (tx, rx) = mpsc::sync_channel(64);
         let stop = Arc::new(AtomicBool::new(false));
@@ -317,6 +332,7 @@ impl Recorder {
                     rx,
                     stop: cancelled,
                     status,
+                    replay_seconds,
                 }
                 .run(fallback)
             };
@@ -344,6 +360,7 @@ impl Recorder {
         Worker {
             player,
             replay,
+            replay_seconds,
             stop,
             tx,
             join,
@@ -369,6 +386,7 @@ struct Runner {
     rx: Receiver<Message>,
     stop: Arc<AtomicBool>,
     status: Status,
+    replay_seconds: u16,
 }
 impl Status {
     fn report(&self, app: &AppHandle) {
@@ -438,7 +456,7 @@ impl Runner {
             self.status.report(&self.app);
         }
         let mut failure = String::new();
-        let mut ring = ring::Ring::default();
+        let mut ring = ring::Ring::new(self.replay_seconds);
         let mut saving = ReplaySave::default();
         for (attempt, (label, codec)) in ffmpeg::ENCODERS.iter().enumerate() {
             if self.stop.load(Ordering::Acquire) || !self.player.valid() {
@@ -551,8 +569,17 @@ impl Runner {
                     Ok(Message::SetReplay(enabled)) if self.status.replay != enabled => {
                         self.status.replay = enabled;
                         self.status.message.clear();
-                        ring = ring::Ring::default();
+                        ring = ring::Ring::new(self.replay_seconds);
                         self.status.seconds = 0;
+                        self.status.report(&self.app);
+                    }
+                    Ok(Message::SetReplaySeconds(seconds)) => {
+                        self.replay_seconds = seconds;
+                        ring.set_limit(seconds);
+                        let buffered = ring.trim(stream);
+                        if buffered != self.status.seconds {
+                            self.status.seconds = buffered;
+                        }
                         self.status.report(&self.app);
                     }
                     Ok(Message::Save) if self.status.replay && saving.0.is_none() => {

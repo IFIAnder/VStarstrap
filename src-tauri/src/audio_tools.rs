@@ -814,7 +814,9 @@ mod tests {
     #[test]
     fn file_stem_drops_invalid_characters() {
         assert_eq!(file_stem("abc123.ogg"), "abc123");
-        assert_eq!(file_stem("a:b?c.mp3"), "abc");
+        // On Windows `a:` is parsed as a drive prefix, so only `b?c` remains.
+        assert_eq!(file_stem("a:b?c.mp3"), if cfg!(windows) { "bc" } else { "abc" });
+        assert_eq!(file_stem("a?b*c.mp3"), "abc");
         assert_eq!(file_stem("..."), "audio");
     }
 

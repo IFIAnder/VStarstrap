@@ -6,6 +6,10 @@ use std::{collections::VecDeque, sync::Arc};
 pub const TS: usize = 188;
 const CLOCK: u64 = 90_000;
 const CAP: usize = 96 * 1024 * 1024;
+/// Budget for the replay ring: 12 Mbps video + 160 kbps audio with TS
+/// overhead, rounded up to cover the encoder's 18 Mbps peak.
+const BYTES_PER_SECOND: usize = 2_400_000;
+const GROUPS_PER_SECOND: usize = 3;
 const WRAP: u64 = (1 << 33) - 1;
 
 #[derive(Default)]
@@ -90,26 +94,56 @@ impl Stream {
     }
 }
 
-#[derive(Default)]
 pub struct Ring {
     groups: VecDeque<Group>,
     bytes: usize,
+    limit: u16,
+}
+impl Default for Ring {
+    fn default() -> Self {
+        Self::new(Self::MIN_SECONDS)
+    }
 }
 impl Ring {
-    pub fn push(&mut self, group: Group) {
-        self.bytes += group.data.len();
-        self.groups.push_back(group);
-        while self.bytes > CAP || self.groups.len() > 90 {
+    /// The replay window in seconds, bounded by the launcher preference list.
+    pub const MIN_SECONDS: u16 = 30;
+    pub const MAX_SECONDS: u16 = 600;
+
+    pub fn new(seconds: u16) -> Self {
+        Self {
+            groups: VecDeque::new(),
+            bytes: 0,
+            limit: seconds.clamp(Self::MIN_SECONDS, Self::MAX_SECONDS),
+        }
+    }
+    fn cap(&self) -> usize {
+        (usize::from(self.limit) * BYTES_PER_SECOND).max(CAP)
+    }
+    fn max_groups(&self) -> usize {
+        (usize::from(self.limit) * GROUPS_PER_SECOND).max(90)
+    }
+    fn shed(&mut self) {
+        while self.bytes > self.cap() || self.groups.len() > self.max_groups() {
             if let Some(old) = self.groups.pop_front() {
                 self.bytes -= old.data.len();
             }
         }
     }
-    pub fn trim(&mut self, stream: &Stream) -> u8 {
+    /// Adjusts the replay window without discarding the buffered tail.
+    pub fn set_limit(&mut self, seconds: u16) {
+        self.limit = seconds.clamp(Self::MIN_SECONDS, Self::MAX_SECONDS);
+        self.shed();
+    }
+    pub fn push(&mut self, group: Group) {
+        self.bytes += group.data.len();
+        self.groups.push_back(group);
+        self.shed();
+    }
+    pub fn trim(&mut self, stream: &Stream) -> u16 {
         while let Some(first) = self.groups.front() {
             let ticks = stream.pts.wrapping_sub(first.start) & WRAP;
-            if ticks <= 30 * CLOCK {
-                return (ticks / CLOCK) as u8;
+            if ticks <= u64::from(self.limit) * CLOCK {
+                return (ticks / CLOCK).min(u64::from(u16::MAX)) as u16;
             }
             self.bytes -= self.groups.pop_front().unwrap().data.len();
         }
@@ -141,12 +175,35 @@ mod tests {
                 data: Arc::new(vec![i as u8; TS]),
             });
             stream.pts = (start + CLOCK) & WRAP;
-            assert_eq!(ring.trim(&stream), (i + 1).min(30) as u8);
+            assert_eq!(ring.trim(&stream), (i + 1).min(30) as u16);
         }
         let frames = ring.snapshot(&stream).unwrap();
         drop(ring);
         assert_eq!(frames.len(), 30);
         assert_eq!(frames[0][0], 15);
+    }
+    #[test]
+    fn replay_limit_follows_configured_seconds() {
+        let mut ring = Ring::new(120);
+        let mut stream = Stream::default();
+        for i in 0..150u64 {
+            let start = (WRAP - 200 * CLOCK + i * CLOCK) & WRAP;
+            ring.push(Group {
+                start,
+                data: Arc::new(vec![i as u8; TS]),
+            });
+            stream.pts = (start + CLOCK) & WRAP;
+            assert_eq!(ring.trim(&stream), (i + 1).min(120) as u16);
+        }
+        assert_eq!(ring.snapshot(&stream).unwrap().len(), 120);
+        // Shortening the window only drops the oldest part of the buffer.
+        ring.set_limit(30);
+        assert_eq!(ring.trim(&stream), 30);
+        assert_eq!(ring.snapshot(&stream).unwrap().len(), 30);
+        assert_eq!(Ring::new(600).cap() / BYTES_PER_SECOND, 600);
+        assert!(Ring::new(600).cap() <= 1_440_000_000 + CAP);
+        assert_eq!(Ring::new(30).cap(), CAP);
+        assert_eq!(Ring::new(u16::MAX).limit, Ring::MAX_SECONDS);
     }
     #[test]
     fn only_random_access_video_opens_a_group() {

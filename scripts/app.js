@@ -17,6 +17,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
   const PAGE_TITLES = {
     home: '概览',
+    history: '游戏历史',
     integrations: '集成',
     engine: '引擎',
     fastflags: 'FastFlags',
@@ -30,6 +31,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
   const PAGE_ICONS = {
     home: 'dashboard',
+    history: 'clock',
     integrations: 'hub',
     engine: 'tune',
     fastflags: 'flag',
@@ -116,11 +118,17 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     },
     cacheItems: [],
     recentGames: [],
+    gameHistory: [],
+    gameStats: [],
     pinnedPlaces: [],
     profiles: [],
     activeProfile: '',
     toolsView: 'home',
     launcherAutoUpdate: true,
+    backgrounds: {
+      ui: { image: '', fill: 'auto', blur: 0, opacity: 100 },
+      launch: { image: '', fill: 'auto', blur: 0, opacity: 100 }
+    },
     audioTools: { format: 'ogg', outputDir: '', customDir: '', grouping: 'time' },
     audio: {
       items: [],
@@ -171,6 +179,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   let clientStatus = { playerRunning: false, studioRunning: false };
   let launching = false;
   let updatingPlayer = false;
+  let updateTarget = 'player';
+  let updateLabel = '正在更新 Player';
   let demoTimer = null;
   let launchReady = false;
   let cancelRequested = false;
@@ -310,6 +320,12 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         state.recentGames = Array.isArray(payload.games) ? payload.games : state.recentGames;
         renderRecentGames();
       });
+      await listen('vstarstrap:game-history-updated', event => {
+        const payload = event.payload || {};
+        state.gameHistory = Array.isArray(payload.history) ? payload.history : [];
+        state.gameStats = Array.isArray(payload.stats) ? payload.stats : [];
+        renderGameHistory();
+      });
       await listen('vstarstrap:discord-join', event => {
         joinStatus = state.integrations.discordJoin ? event.payload : null;
         renderJoinStatus();
@@ -326,7 +342,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   };
 
   function setUpdateButtonsDisabled(disabled) {
-    for (const id of ['menuCheckUpdate', 'checkUpdatePageBtn']) {
+    for (const id of ['menuCheckUpdate', 'menuReinstallPlayer', 'menuReinstallStudio', 'checkUpdatePageBtn']) {
       const el = document.getElementById(id);
       if (el) el.disabled = disabled;
     }
@@ -459,6 +475,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     state.contrast = savedContrast;
     state.pinnedPlaces = savedPins;
     state.recentGames = Array.isArray(backend.recentGames) ? backend.recentGames : state.recentGames;
+    state.gameHistory = Array.isArray(backend.gameHistory) ? backend.gameHistory : state.gameHistory;
+    state.gameStats = Array.isArray(backend.gameStats) ? backend.gameStats : state.gameStats;
     state.mods = Array.isArray(backend.mods) ? backend.mods : state.mods;
     state.cacheItems = Array.isArray(backend.cacheItems) ? backend.cacheItems : state.cacheItems;
     state.desktopReady = true;
@@ -546,6 +564,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     next.images = clone(DEFAULT_STATE.images);
     next.toolsView = 'home';
     next.launcherAutoUpdate = config?.launcherAutoUpdate !== false;
+    next.backgrounds = {
+      ui: normalizeBackground(next.backgrounds?.ui),
+      launch: normalizeBackground(next.backgrounds?.launch)
+    };
     return next;
   }
 
@@ -642,6 +664,164 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     splash.style(state.theme.splashStyle);
     selectSegment('splashStyleChips', segment => segment.dataset.style === state.theme.splashStyle);
     updateMonetHexes();
+    applyBackgrounds();
+  }
+
+  const BACKGROUND_FILL_OPTIONS = ['auto', 'tile', 'center', 'stretch'];
+
+  function defaultBackground() {
+    return { image: '', fill: 'auto', blur: 0, opacity: 100 };
+  }
+
+  function normalizeBackground(raw) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const next = defaultBackground();
+    if (typeof source.image === 'string') next.image = source.image;
+    if (BACKGROUND_FILL_OPTIONS.includes(source.fill)) next.fill = source.fill;
+    const blur = Number(source.blur);
+    if (Number.isFinite(blur)) next.blur = Math.min(30, Math.max(0, Math.round(blur)));
+    const opacity = Number(source.opacity);
+    if (Number.isFinite(opacity)) next.opacity = Math.min(100, Math.max(0, Math.round(opacity)));
+    return next;
+  }
+
+  function backgroundURL(name) {
+    if (!name || !isTauri) return '';
+    try {
+      return window.__TAURI_INTERNALS__.convertFileSrc(name, 'vstarbg');
+    } catch (_) {
+      return `http://vstarbg.localhost/${encodeURIComponent(name)}`;
+    }
+  }
+
+  function paintBackdrop(imageEl, layerEl, config) {
+    const url = backgroundURL(config.image);
+    const active = Boolean(url);
+    if (layerEl) layerEl.hidden = !active;
+    if (!imageEl) return active;
+    const fill = BACKGROUND_FILL_OPTIONS.includes(config.fill) ? config.fill : 'auto';
+    imageEl.dataset.fill = fill;
+    imageEl.style.backgroundImage = active ? `url("${url}")` : '';
+    imageEl.style.filter = active && config.blur > 0 ? `blur(${config.blur}px)` : '';
+    imageEl.style.opacity = active ? String(config.opacity / 100) : '';
+    return active;
+  }
+
+  function applyBackgrounds() {
+    const ui = normalizeBackground(state.backgrounds?.ui);
+    const hasUi = paintBackdrop(document.getElementById('uiBackdropImage'), document.getElementById('uiBackdrop'), ui);
+    document.body.classList.toggle('has-ui-bg', hasUi);
+    const launch = normalizeBackground(state.backgrounds?.launch);
+    const launchActive = Boolean(backgroundURL(launch.image));
+    document.querySelectorAll('.launch-block').forEach(block => {
+      const layer = block.querySelector('.launch-backdrop');
+      paintBackdrop(layer?.querySelector('.launch-backdrop-image'), layer, launch);
+      block.classList.toggle('has-launch-bg', launchActive);
+    });
+    syncBackgroundControls();
+  }
+
+  function syncBackgroundControls() {
+    const entries = [
+      ['ui', 'selUiBgFill', 'uiBgBlurThumb', 'uiBgBlurValue', 'uiBgOpacityThumb', 'uiBgOpacityValue', 'removeUiBgBtn'],
+      ['launch', 'selLaunchBgFill', 'launchBgBlurThumb', 'launchBgBlurValue', 'launchBgOpacityThumb', 'launchBgOpacityValue', 'removeLaunchBgBtn']
+    ];
+    for (const [key, fillId, blurId, blurValueId, opacityId, opacityValueId, removeId] of entries) {
+      const config = normalizeBackground(state.backgrounds?.[key]);
+      const fill = document.getElementById(fillId);
+      if (fill && fill.value !== config.fill) fill.value = config.fill;
+      const blur = document.getElementById(blurId);
+      if (blur) blur.value = config.blur;
+      const blurValue = document.getElementById(blurValueId);
+      if (blurValue) blurValue.textContent = `${config.blur} px`;
+      const opacity = document.getElementById(opacityId);
+      if (opacity) opacity.value = config.opacity;
+      const opacityValue = document.getElementById(opacityValueId);
+      if (opacityValue) opacityValue.textContent = `${config.opacity}%`;
+      const remove = document.getElementById(removeId);
+      if (remove) remove.hidden = !config.image;
+    }
+  }
+
+  async function pickBackground(target) {
+    const label = target === 'ui' ? '启动器界面背景' : '启动窗口背景';
+    if (!isTauri) { showSnackbar(`请在 VStarstrap 桌面版中选择${label}`, 'alert'); return; }
+    let path;
+    try {
+      path = await open({
+        multiple: false,
+        title: `选择${label}`,
+        filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif'] }]
+      });
+    } catch (error) {
+      showSnackbar(`无法打开文件选择器：${String(error?.message || error)}`, 'alert');
+      return;
+    }
+    if (!path || typeof path !== 'string') return;
+    try {
+      const image = await invoke('import_background', { target, source: path });
+      state.backgrounds[target] = { ...normalizeBackground(state.backgrounds[target]), image };
+      applyBackgrounds();
+      markDirty(true);
+      showSnackbar(`已设置${label}`);
+    } catch (error) {
+      showSnackbar(String(error?.message || error), 'alert');
+    }
+  }
+
+  async function removeBackground(target) {
+    const label = target === 'ui' ? '启动器界面背景' : '启动窗口背景';
+    if (!isTauri) { showSnackbar(`请在 VStarstrap 桌面版中移除${label}`, 'alert'); return; }
+    try {
+      await invoke('remove_background', { target });
+    } catch (error) {
+      showSnackbar(String(error?.message || error), 'alert');
+      return;
+    }
+    state.backgrounds[target] = { ...normalizeBackground(state.backgrounds[target]), image: '' };
+    applyBackgrounds();
+    markDirty(true);
+    showSnackbar(`已移除${label}`);
+  }
+
+  function updateBackgroundField(target, patch, { apply = true } = {}) {
+    const next = { ...normalizeBackground(state.backgrounds[target]), ...patch };
+    state.backgrounds[target] = normalizeBackground(next);
+    if (apply) applyBackgrounds();
+    else syncBackgroundControls();
+    markDirty(true);
+  }
+
+  function bindBackgrounds() {
+    const entries = [
+      ['ui', 'pickUiBgBtn', 'removeUiBgBtn', 'selUiBgFill', 'uiBgBlur', 'uiBgBlurThumb', 'uiBgBlurValue', 'uiBgOpacity', 'uiBgOpacityThumb', 'uiBgOpacityValue'],
+      ['launch', 'pickLaunchBgBtn', 'removeLaunchBgBtn', 'selLaunchBgFill', 'launchBgBlur', 'launchBgBlurThumb', 'launchBgBlurValue', 'launchBgOpacity', 'launchBgOpacityThumb', 'launchBgOpacityValue']
+    ];
+    for (const [target, pickId, removeId, fillId, sliderId, blurThumbId, blurValueId, opacitySliderId, opacityThumbId, opacityValueId] of entries) {
+      document.getElementById(pickId)?.addEventListener('click', () => { void pickBackground(target); });
+      document.getElementById(removeId)?.addEventListener('click', () => { void removeBackground(target); });
+      document.getElementById(fillId)?.addEventListener('change', event => {
+        updateBackgroundField(target, { fill: event.target.value });
+      });
+      const onBlur = () => {
+        const thumb = document.getElementById(blurThumbId);
+        const value = Math.min(30, Math.max(0, Math.round(Number(thumb?.value ?? 0))));
+        const out = document.getElementById(blurValueId);
+        if (out) out.textContent = `${value} px`;
+        updateBackgroundField(target, { blur: value });
+      };
+      document.getElementById(sliderId)?.addEventListener('input', onBlur);
+      document.getElementById(blurThumbId)?.addEventListener('input', onBlur);
+      const onOpacity = () => {
+        const thumb = document.getElementById(opacityThumbId);
+        const value = Math.min(100, Math.max(0, Math.round(Number(thumb?.value ?? 100))));
+        const out = document.getElementById(opacityValueId);
+        if (out) out.textContent = `${value}%`;
+        updateBackgroundField(target, { opacity: value });
+      };
+      document.getElementById(opacitySliderId)?.addEventListener('input', onOpacity);
+      document.getElementById(opacityThumbId)?.addEventListener('input', onOpacity);
+    }
   }
 
   function switchPage(pageId) {
@@ -2607,7 +2787,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       const pill = document.getElementById('topChannelText');
       pill.textContent = `${state.deployment.channel} · ${status}`;
       pill.title = pill.textContent;
-      document.getElementById('heroTitle').textContent = updatingPlayer ? '正在更新 Player' : launching ? '正在启动' : activityLabel ? '正在游玩' : clientStatus.studioRunning ? 'Roblox Studio 运行中' : clientStatus.playerRunning ? 'Roblox 正在运行' : state.desktopReady ? 'VStarstrap. 已就绪' : 'VStarstrap.';
+      document.getElementById('heroTitle').textContent = updatingPlayer ? updateLabel : launching ? '正在启动' : activityLabel ? '正在游玩' : clientStatus.studioRunning ? 'Roblox Studio 运行中' : clientStatus.playerRunning ? 'Roblox 正在运行' : state.desktopReady ? 'VStarstrap. 已就绪' : 'VStarstrap.';
     }
     document.querySelector('#splashPreviewBox .launch-sub').textContent = `更新渠道 · ${state.deployment.channel}`;
     renderDeploymentStatus();
@@ -2616,31 +2796,42 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   // Only fetch visible history rows. A title/region update can rebuild the list
   // while a request is pending, so share it by place ID, never by row index.
   const recentIcons = new Map();
-  const recentIconObserver = isTauri && new IntersectionObserver(entries => {
-    for (const { target, isIntersecting } of entries) {
-      if (!isIntersecting || !target.isConnected) continue;
-      recentIconObserver.unobserve(target);
-      const placeId = target.dataset.place;
-      if (!recentIcons.has(placeId)) {
-        recentIcons.set(placeId, invoke('recent_game_icon', { placeId }).catch(() => null));
-      }
-      const request = recentIcons.get(placeId);
-      request.then(src => {
-        if (!target.isConnected || recentIcons.get(placeId) !== request) return;
-        if (!src?.startsWith('data:image/png;base64,')) {
-          recentIcons.delete(placeId);
-          return;
+  function makeGameIconObserver() {
+    const observer = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting || !target.isConnected) continue;
+        observer.unobserve(target);
+        const placeId = target.dataset.place;
+        if (!recentIcons.has(placeId)) {
+          recentIcons.set(placeId, invoke('recent_game_icon', { placeId }).catch(() => null));
         }
-        const img = new Image(48, 48);
-        img.alt = '';
-        img.draggable = false;
-        img.decoding = 'async';
-        img.onload = () => target.replaceChildren(img);
-        img.onerror = () => { if (recentIcons.get(placeId) === request) recentIcons.delete(placeId); };
-        img.src = src;
-      });
-    }
-  });
+        const request = recentIcons.get(placeId);
+        request.then(src => {
+          if (!target.isConnected || recentIcons.get(placeId) !== request) return;
+          if (!src?.startsWith('data:image/png;base64,')) {
+            recentIcons.delete(placeId);
+            return;
+          }
+          const img = new Image(48, 48);
+          img.alt = '';
+          img.draggable = false;
+          img.decoding = 'async';
+          img.onload = () => target.replaceChildren(img);
+          img.onerror = () => { if (recentIcons.get(placeId) === request) recentIcons.delete(placeId); };
+          img.src = src;
+        });
+      }
+    });
+    return observer;
+  }
+  function observeGameIcons(observer, root) {
+    if (!isTauri || !observer || !root) return;
+    root.querySelectorAll('.game-avatar').forEach(avatar => {
+      if (/^[1-9]\d{0,19}$/.test(avatar.dataset.place)) observer.observe(avatar);
+    });
+  }
+  const recentIconObserver = isTauri && makeGameIconObserver();
+  const historyIconObserver = isTauri && makeGameIconObserver();
 
   function renderRecentGames() {
     const el = document.getElementById('recentGamesList');
@@ -2663,12 +2854,96 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         <m3e-button variant="tonal" data-join-game="${escapeHTML(g.id || g.title)}" aria-label="加入 ${escapeHTML(g.title)}">加入</m3e-button>
       </div>
     `).join('');
-    if (isTauri) el.querySelectorAll('.game-avatar').forEach(avatar => {
-      if (/^[1-9]\d{0,19}$/.test(avatar.dataset.place)) recentIconObserver.observe(avatar);
-    });
+    observeGameIcons(recentIconObserver, el);
     el.querySelectorAll('[data-join-game]').forEach(btn => {
       btn.addEventListener('click', () => triggerLaunch('player', { gameId: btn.dataset.joinGame }));
     });
+  }
+
+  // ---- Game history & statistics ----
+  function formatHistoryDuration(seconds, compact = false) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    if (hours) return compact ? `${hours} 小时 ${minutes} 分` : `${hours} 小时 ${minutes} 分钟`;
+    if (minutes) return compact ? `${minutes} 分钟` : `${minutes} 分钟 ${secs} 秒`;
+    return `${secs} 秒`;
+  }
+
+  function formatHistoryDate(value) {
+    const time = Date.parse(value);
+    return Number.isNaN(time) ? (value || '') : new Date(time).toLocaleString();
+  }
+
+  function renderGameHistory() {
+    const statsList = document.getElementById('gameStatsList');
+    const historyList = document.getElementById('gameHistoryList');
+    if (!statsList || !historyList) return;
+    const stats = Array.isArray(state.gameStats) ? state.gameStats : [];
+    const history = Array.isArray(state.gameHistory) ? state.gameHistory : [];
+    const totalSecs = stats.reduce((sum, item) => sum + (Number(item.totalSecs) || 0), 0);
+    const sessions = stats.reduce((sum, item) => sum + (Number(item.sessions) || 0), 0);
+    document.getElementById('statTotalPlaytime').textContent = totalSecs ? formatHistoryDuration(totalSecs) : '0 分钟';
+    document.getElementById('statTotalPlaytimeSub').textContent = sessions ? `共 ${sessions} 次会话` : '暂无会话记录';
+    document.getElementById('statGameCount').textContent = String(stats.length);
+    document.getElementById('statGameCountSub').textContent = stats.length ? '按累计游玩时长排序' : '开始游玩后自动记录';
+    let latest = null;
+    for (const item of stats) {
+      const time = Date.parse(item.lastPlayed || '');
+      if (!Number.isNaN(time) && (!latest || time > latest.time)) latest = { time, item };
+    }
+    document.getElementById('statLastPlayed').textContent = latest ? latest.item.title : '—';
+    document.getElementById('statLastPlayedSub').textContent = latest ? formatHistoryDate(latest.item.lastPlayed) : '尚未记录';
+    document.getElementById('gameStatsHint').textContent = stats.length ? `共 ${stats.length} 个游戏` : '按累计游玩时长排序';
+    document.getElementById('gameHistoryHint').textContent = history.length ? `最近 ${history.length} 次会话` : '最近 200 次';
+    const clearBtn = document.getElementById('clearGameHistoryBtn');
+    if (clearBtn) clearBtn.disabled = !(stats.length || history.length);
+
+    if (!stats.length) {
+      statsList.innerHTML = '<div class="empty-block"><div class="item-title">还没有游玩记录</div><div class="item-desc">在「集成」开启活动追踪并加入 Roblox 体验后，离开服务器或切换游戏时会自动记录时长。</div></div>';
+    } else {
+      const sorted = [...stats].sort((a, b) => (Number(b.totalSecs) || 0) - (Number(a.totalSecs) || 0));
+      statsList.innerHTML = sorted.map(item => {
+        const total = Number(item.totalSecs) || 0;
+        const share = totalSecs ? Math.round((total / totalSecs) * 100) : 0;
+        const count = Number(item.sessions) || 0;
+        return `
+      <div class="m3e-list-item">
+        <div class="game-history-main">
+          <div class="game-avatar" aria-hidden="true" data-place="${escapeHTML(item.id || '')}"><span class="ico">${svgIcon('gamepad')}</span></div>
+          <div class="item-copy">
+            <div class="item-title">${escapeHTML(item.title || '未知游戏')}</div>
+            <div class="item-desc">${count} 次会话 · 最近 ${escapeHTML(formatHistoryDate(item.lastPlayed))}</div>
+          </div>
+        </div>
+        <div class="history-row-value">
+          <strong class="history-duration">${escapeHTML(formatHistoryDuration(total, true))}</strong>
+          <span class="item-desc">占 ${share}%</span>
+        </div>
+      </div>`;
+      }).join('');
+    }
+
+    if (!history.length) {
+      historyList.innerHTML = '<div class="empty-block"><div class="item-title">暂无会话记录</div><div class="item-desc">每次离开服务器或切换游戏时会记录一条会话，包含开始时间与时长。</div></div>';
+    } else {
+      historyList.innerHTML = history.map(entry => `
+      <div class="m3e-list-item">
+        <div class="game-history-main">
+          <div class="game-avatar" aria-hidden="true" data-place="${escapeHTML(entry.id || '')}"><span class="ico">${svgIcon('gamepad')}</span></div>
+          <div class="item-copy">
+            <div class="item-title">${escapeHTML(entry.title || '未知游戏')}</div>
+            <div class="item-desc">${escapeHTML([formatHistoryDate(entry.started), entry.region].filter(Boolean).join(' · '))}</div>
+          </div>
+        </div>
+        <span class="history-duration">${escapeHTML(formatHistoryDuration(entry.durationSecs))}</span>
+      </div>`).join('');
+    }
+
+    if (isTauri) historyIconObserver.disconnect();
+    observeGameIcons(historyIconObserver, statsList);
+    observeGameIcons(historyIconObserver, historyList);
   }
 
   function renderCustomApps() {
@@ -3034,16 +3309,26 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     updateKPIs();
   }
 
-  async function updatePlayer(channel) {
+  async function updatePlayer(channel, { force = false, target = 'player' } = {}) {
     if (launching || splash.active) return;
     if (clientStatus.playerRunning) return showSnackbar('请先关闭 Roblox Player，再重试', 'alert');
+    if (target === 'studio' && clientStatus.studioRunning) return showSnackbar('请先关闭 Roblox Studio，再重试', 'alert');
+    const name = target === 'studio' ? 'Studio' : 'Player';
     updatingPlayer = true;
+    updateTarget = target;
+    updateLabel = force ? `正在重装 ${name}` : '正在更新 Player';
     setLaunching(true);
     const opening = splash.begin('update');
-    splash.progress({ pct: 1, title: '正在检查 Player 版本', sub: `更新渠道 · ${channel}`, logLine: `检查 Player 更新 · ${channel}` });
+    splash.progress({
+      pct: 1,
+      title: force ? `正在重装 ${name}` : '正在检查 Player 版本',
+      sub: `更新渠道 · ${channel}`,
+      logLine: force ? `强制重装 ${name} · ${channel}` : `检查 Player 更新 · ${channel}`
+    });
     await opening;
     if (cancelRequested) return finishPlayerUpdate({ channel, message: '更新已取消' }, false);
-    await tauri.call('check_update', { channel });
+    if (force) await tauri.call('reinstall_roblox', { target, channel });
+    else await tauri.call('check_update', { channel });
     if (!updatingPlayer) return;
     launchReady = true;
     if (cancelRequested) void runOperation('stopLaunch');
@@ -3052,16 +3337,17 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   function finishPlayerUpdate(payload, success) {
     if (!updatingPlayer) return;
     updatingPlayer = false;
+    const name = updateTarget === 'studio' ? 'Studio' : 'Player';
     const { channel, message } = payload;
     const cancelled = !success && message === '更新已取消';
     if (channel === state.deployment.channel) {
       // The one-second disk watcher may still be reporting the old installation.
       const installation = selectedInstallation();
-      if (success && installation) installation.player = 'installed';
+      if (success && installation) installation[updateTarget === 'studio' ? 'studio' : 'player'] = 'installed';
       state.lastUpdateInfo = payload;
     }
     setLaunching(false);
-    splash.finish({ success, cancelled, title: success ? 'Player 已就绪' : cancelled ? '更新已取消' : '更新失败', sub: message });
+    splash.finish({ success, cancelled, title: success ? `${name} 已就绪` : cancelled ? '更新已取消' : `${name} 更新失败`, sub: message });
     if (success) {
       showSnackbar(message, 'checkCircle');
       void tauri.call('scan_cache').then(items => {
@@ -3160,6 +3446,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       profiles: clone(state.profiles),
       activeProfile: state.activeProfile || '',
       launcherAutoUpdate: state.launcherAutoUpdate !== false,
+      backgrounds: {
+        ui: normalizeBackground(state.backgrounds?.ui),
+        launch: normalizeBackground(state.backgrounds?.launch)
+      },
       audioTools: clone(state.audioTools),
       imageTools: clone(state.imageTools)
     };
@@ -3448,6 +3738,16 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('menuLaunchStudio').addEventListener('click', () => triggerLaunch('studio'));
     document.getElementById('menuLaunchMulti').addEventListener('click', () => triggerLaunch('multi'));
     document.getElementById('menuCheckUpdate').addEventListener('click', () => void runOperation('checkUpdate', state.deployment.channel));
+    for (const [id, target, name] of [['menuReinstallPlayer', 'player', 'Roblox Player'], ['menuReinstallStudio', 'studio', 'Roblox Studio']]) {
+      document.getElementById(id).addEventListener('click', async () => {
+        if (launching || splash.active) return;
+        const running = target === 'studio' ? clientStatus.studioRunning : clientStatus.playerRunning;
+        if (running) return showSnackbar(`请先关闭 ${name}，再重试`, 'alert');
+        if (await confirmAction(`将重新下载并覆盖安装 ${state.deployment.channel} 渠道的 ${name}，可能需要数分钟并消耗较多流量。确定继续吗？`)) {
+          void updatePlayer(state.deployment.channel, { force: true, target });
+        }
+      });
+    }
     document.getElementById('menuDemoLaunch').addEventListener('click', runDemoLaunchPreview);
     document.getElementById('previewSplashBtn').addEventListener('click', runDemoLaunchPreview);
     document.getElementById('checkUpdatePageBtn').addEventListener('click', () => void runOperation('checkUpdate', state.deployment.channel));
@@ -3485,6 +3785,21 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
     document.getElementById('clearHistoryBtn').addEventListener('click', async () => {
       if (state.recentGames.length && await confirmAction('清空所有本地游玩记录？')) await runOperation('clearHistory');
+    });
+
+    document.getElementById('clearGameHistoryBtn').addEventListener('click', async () => {
+      if (!(state.gameHistory.length || state.gameStats.length)) return;
+      if (!isTauri) return showSnackbar('请在 VStarstrap 桌面版中使用此功能', 'alert');
+      if (!await confirmAction('清空全部游戏历史与统计？此操作无法撤销。')) return;
+      try {
+        await tauri.call('clear_game_history');
+        state.gameHistory = [];
+        state.gameStats = [];
+        renderGameHistory();
+        showSnackbar('已清空游戏历史与统计');
+      } catch (error) {
+        showSnackbar(`清空历史失败：${error?.message || error}`, 'alert');
+      }
     });
 
     // Integrations switches
@@ -3955,6 +4270,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
     // Tools: Roblox cached image / decal extraction
     bindImageTools();
+
+    // Background images (launcher + launch window)
+    bindBackgrounds();
   }
 
   function openExternalUrl(url) {
@@ -3985,6 +4303,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     syncFlagsToEngine();
     renderPinnedPlaces();
     renderRecentGames();
+    renderGameHistory();
     renderCustomApps();
     renderFastFlags();
     renderMods();

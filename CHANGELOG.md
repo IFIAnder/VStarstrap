@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.2.1-alpha...v0.3.0-alpha) (2026-12-20)
+
+
+### 新功能
+
+* **overlay:** 回放时长可调（30 秒 / 1 / 1.5 / 2 / 3 / 5 / 10 分钟，默认 2 分钟），录制与自动回放共用该设置
+* **overlay:** 游戏内菜单（Alt+F）新增服务器信息：服务器类型（公开 / 预留 / 私人 / 非公开）、服务器 IP、Ping、FPS 与地区
+* **appearance:** 新增背景图片设置，可分别为启动器界面与启动窗口设置背景，支持自动 / 平铺 / 居中 / 拉伸、模糊（0–30 px）与不透明度（0–100%）
+* **history:** 新增「游戏历史」页，记录每个游戏的累计游玩时长、会话次数与最近会话，并支持一键清空
+* **deployment:** 首页「启动 Roblox」折叠菜单新增「强制重装 Roblox Player」与「强制重装 Roblox Studio」
+* **tools:** 工具页扫描 / 导出区域与设置分组间距修正
+
 ## [0.2.1-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.2.0-alpha...v0.2.1-alpha) (2026-12-20)
 
 

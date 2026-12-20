@@ -1509,3 +1509,80 @@ m3e-theme {
   .tool-card-grid { grid-template-columns: 1fr; }
   .tool-view-bar { padding-bottom: 10px; }
 }
+
+/* Game history & statistics */
+.history-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.history-stat-tile {
+  gap: 6px;
+  padding: 18px 20px;
+  min-height: 104px;
+  justify-content: center;
+}
+.history-stat-label { font-size: 13px; font-weight: 600; color: var(--sys-on-surface-variant); }
+.history-stat-value {
+  font-size: 26px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.history-stat-value-small { font-size: 18px; font-weight: 700; }
+.history-stat-sub { font-size: 12px; color: var(--sys-on-surface-variant); }
+.history-note { margin: 0; padding: 0 4px; font-size: 12.5px; line-height: 1.5; color: var(--sys-on-surface-variant); }
+.game-history-main { display: flex; align-items: center; gap: 16px; min-width: 0; flex: 1; }
+.history-row-value { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+.history-duration { font-size: 15px; font-weight: 700; white-space: nowrap; }
+@media (max-width: 760px) {
+  .history-stat-grid { grid-template-columns: 1fr; }
+  .history-stat-tile { min-height: 0; }
+}
+
+/* ---------------------------------------------------------------
+   Background images — launcher UI settings and picker controls
+   --------------------------------------------------------------- */
+.ui-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--sys-surface);
+}
+.ui-backdrop[hidden] { display: none; }
+.ui-backdrop-image {
+  position: absolute;
+  inset: -40px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+.ui-backdrop-image[data-fill="auto"] { background-size: cover; background-position: center; background-repeat: no-repeat; }
+.ui-backdrop-image[data-fill="tile"] { background-size: auto; background-repeat: repeat; background-position: top left; }
+.ui-backdrop-image[data-fill="center"] { background-size: auto; background-repeat: no-repeat; background-position: center; }
+.ui-backdrop-image[data-fill="stretch"] { background-size: 100% 100%; background-repeat: no-repeat; background-position: center; }
+.app-shell { position: relative; z-index: 1; }
+body.has-ui-bg .app-shell { background: transparent; }
+body.has-ui-bg .nav-rail { background: color-mix(in srgb, var(--sys-surface-container-low) 72%, transparent); }
+body.has-ui-bg .content-pane { background: color-mix(in srgb, var(--sys-surface) 84%, transparent); }
+body.has-ui-bg .top-bar { background: color-mix(in srgb, var(--sys-surface) 84%, transparent); }
+
+.bg-card { display: flex; flex-direction: column; gap: 8px; }
+.bg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.bg-head .heading-actions, .bg-head > :last-child { flex: none; }
+.bg-slider { flex: 0 1 260px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.bg-slider m3e-slider { flex: 1; min-width: 0; }
+.bg-slider > span {
+  flex: none;
+  min-width: 46px;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sys-on-surface-variant);
+}
+.m3e-list-item.bg-slider-item { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .bg-slider { flex: 1 1 100%; }
+}
+
+.two-col > .bg-group { grid-column: 1 / -1; }

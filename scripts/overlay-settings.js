@@ -4,9 +4,13 @@ import '@m3e/web/checkbox';
 import { bindChoice } from './overlay-controls.js';
 
 export const overlayDefaults = {
-  enabled: true, shortcut: 'Alt+F', saveShortcut: 'Alt+Shift+S', autoReplay: true, monitorFallback: false,
+  enabled: true, shortcut: 'Alt+F', saveShortcut: 'Alt+Shift+S', autoReplay: true, replaySeconds: 120, monitorFallback: false,
   hud: true, hudRegion: true, hudPerformance: true, hudClock: true, hudCapture: true, hudOpacity: 90, hudCompact: false,
 };
+export const replaySecondsChoices = [30, 60, 90, 120, 180, 300, 600];
+const replayLabels = { 30: '30 秒', 60: '1 分钟', 90: '1 分 30 秒', 120: '2 分钟', 180: '3 分钟', 300: '5 分钟', 600: '10 分钟' };
+export const replayLabel = seconds => replayLabels[seconds] || `${seconds} 秒`;
+const replayHelp = seconds => `进入 Roblox 后，在内存中保留最近 ${replayLabel(seconds)}的画面和游戏声音。只在保存时写入 MP4。`;
 const $ = id => document.getElementById(id);
 const switches = {
   swOverlay: 'enabled', swAutoReplay: 'autoReplay', swOverlayHud: 'hud', swMonitorFallback: 'monitorFallback',
@@ -45,6 +49,13 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
       $(id).textContent = editing === id ? '请按组合键…' : display(prefs[field]);
       $(id).setAttribute('aria-pressed', String(editing === id));
     }
+    const replay = $('selReplaySeconds');
+    if (replay) {
+      const want = String(replaySecondsChoices.includes(prefs.replaySeconds) ? prefs.replaySeconds : 120);
+      if (String(replay.value) !== want) replay.value = want;
+    }
+    const help = $('autoReplayHelp');
+    if (help) help.textContent = replayHelp(prefs.replaySeconds);
     if (!desktop || !model.desktopReady) return;
     // Lit publishes the HCT roles on update. The native HUD uses those same
     // resolved colors, including high contrast and custom seeds.
@@ -71,6 +82,10 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
     for (const [id, field] of Object.entries(switches)) {
       $(id).addEventListener('change', () => change(field, $(id).checked));
     }
+    $('selReplaySeconds')?.addEventListener('change', () => {
+      const value = Number($('selReplaySeconds').value);
+      if (replaySecondsChoices.includes(value)) change('replaySeconds', value);
+    });
     for (const [id, field] of Object.entries(keys)) {
       const end = () => { editing = null; sync(); };
       $(id).addEventListener('click', () => {

@@ -11,6 +11,7 @@
 </head>
 <body>
   <m3e-theme id="appTheme" color="#C9B6F2" scheme="dark" variant="vibrant" contrast="standard" motion="expressive" strong-focus>
+    <div class="ui-backdrop" id="uiBackdrop" hidden aria-hidden="true"><div class="ui-backdrop-image" id="uiBackdropImage"></div></div>
     <div class="app-shell" data-tauri-drag-region>
       <aside class="nav-rail" id="navRail" aria-label="主导航">
         <div class="rail-top" data-tauri-drag-region>
@@ -24,6 +25,10 @@
           <button class="rail-item active" data-page="home" type="button">
             <span class="ico" data-ico="dashboard"></span>
             <span class="nav-text">概览</span>
+          </button>
+          <button class="rail-item" data-page="history" type="button">
+            <span class="ico" data-ico="clock"></span>
+            <span class="nav-text">游戏历史</span>
           </button>
           <button class="rail-item" data-page="integrations" type="button">
             <span class="ico" data-ico="hub"></span>
@@ -156,6 +161,14 @@
                       <span class="ico sm" slot="icon" data-ico="cloud"></span>
                       检查并更新 Player
                     </m3e-menu-item>
+                    <m3e-menu-item id="menuReinstallPlayer">
+                      <span class="ico sm" slot="icon" data-ico="refresh"></span>
+                      强制重装 Roblox Player
+                    </m3e-menu-item>
+                    <m3e-menu-item id="menuReinstallStudio">
+                      <span class="ico sm" slot="icon" data-ico="refresh"></span>
+                      强制重装 Roblox Studio
+                    </m3e-menu-item>
                     <m3e-menu-item id="menuDemoLaunch">
                       <span class="ico sm" slot="icon" data-ico="sparkles"></span>
                       预览启动窗口
@@ -253,6 +266,56 @@
               </div>
             </section>
 
+            <!-- PAGE 1B: GAME HISTORY -->
+            <section class="page-view" id="page-history">
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>游戏历史与统计</span>
+                  <span class="heading-hint">记录每个游戏的游玩时长与会话</span>
+                  <div class="heading-actions">
+                    <m3e-button variant="text" id="clearGameHistoryBtn" disabled>
+                      <span class="ico sm" slot="icon" data-ico="trash"></span>
+                      清空历史
+                    </m3e-button>
+                  </div>
+                </div>
+                <div class="history-stat-grid">
+                  <div class="solid-card history-stat-tile">
+                    <span class="history-stat-label">总游玩时长</span>
+                    <strong class="history-stat-value" id="statTotalPlaytime">0 分钟</strong>
+                    <span class="history-stat-sub" id="statTotalPlaytimeSub">暂无会话记录</span>
+                  </div>
+                  <div class="solid-card history-stat-tile">
+                    <span class="history-stat-label">玩过的游戏</span>
+                    <strong class="history-stat-value" id="statGameCount">0</strong>
+                    <span class="history-stat-sub" id="statGameCountSub">开始游玩后自动记录</span>
+                  </div>
+                  <div class="solid-card history-stat-tile">
+                    <span class="history-stat-label">最近一次游玩</span>
+                    <strong class="history-stat-value history-stat-value-small" id="statLastPlayed">—</strong>
+                    <span class="history-stat-sub" id="statLastPlayedSub">尚未记录</span>
+                  </div>
+                </div>
+                <p class="history-note">游玩历史与统计只保存在本机，不会上传。开启「集成 → 活动追踪」后，每次离开服务器或切换游戏会自动记录一次会话。</p>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>游戏统计</span>
+                  <span class="heading-hint" id="gameStatsHint">按累计游玩时长排序</span>
+                </div>
+                <div class="m3e-list" id="gameStatsList"></div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>最近会话</span>
+                  <span class="heading-hint" id="gameHistoryHint">最近 200 次</span>
+                </div>
+                <div class="m3e-list" id="gameHistoryList"></div>
+              </div>
+            </section>
+
             <!-- PAGE 2: INTEGRATIONS -->
             <section class="page-view" id="page-integrations">
               <div class="group-wrap">
@@ -276,9 +339,27 @@
                   <div class="m3e-list-item">
                     <div class="item-copy">
                       <div class="item-title" id="autoReplayLabel">自动回放</div>
-                      <div class="item-desc" id="autoReplayHelp">进入 Roblox 后，在内存中保留最近 30 秒的画面和游戏声音。只在保存时写入 MP4。</div>
+                      <div class="item-desc" id="autoReplayHelp">进入 Roblox 后，在内存中保留最近 2 分钟的画面和游戏声音。只在保存时写入 MP4。</div>
                     </div>
                     <m3e-switch id="swAutoReplay" aria-labelledby="autoReplayLabel" aria-describedby="autoReplayHelp" icons="selected" checked></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title" id="replayLengthLabel">回放时长</div>
+                      <div class="item-desc">默认 2 分钟，最长 10 分钟。回放缓存在内存中：2 分钟约 0.3 GB，10 分钟约 1.4 GB。</div>
+                    </div>
+                    <m3e-form-field class="m3-select-field" variant="outlined" hide-subscript="always">
+                      <m3e-select class="m3-select" panel-class="m3-select-panel" id="selReplaySeconds" aria-labelledby="replayLengthLabel">
+                        <span slot="arrow" class="ico sm" data-ico="chevronDown" aria-hidden="true"></span>
+                        <m3e-option value="30">30 秒</m3e-option>
+                        <m3e-option value="60">1 分钟</m3e-option>
+                        <m3e-option value="90">1 分 30 秒</m3e-option>
+                        <m3e-option value="120" selected>2 分钟</m3e-option>
+                        <m3e-option value="180">3 分钟</m3e-option>
+                        <m3e-option value="300">5 分钟</m3e-option>
+                        <m3e-option value="600">10 分钟</m3e-option>
+                      </m3e-select>
+                    </m3e-form-field>
                   </div>
                   <div class="m3e-list-item">
                     <div class="item-copy">
@@ -896,6 +977,126 @@
                     </m3e-segmented-button>
 
                     <div class="preview-stage" id="splashPreviewBox" inert aria-hidden="true"></div>
+                  </div>
+                </div>
+
+                <div class="group-wrap bg-group">
+                  <div class="group-heading">
+                    <span>背景图片</span>
+                    <span class="heading-hint">可分别为启动器界面与启动窗口设置背景</span>
+                  </div>
+                  <div class="solid-card bg-card">
+                    <div class="bg-head">
+                      <div class="item-copy">
+                        <div class="item-title">启动器界面背景</div>
+                        <div class="item-desc">支持 PNG、JPG、WebP、GIF、BMP、AVIF，最大 40 MB。图片会复制到 VStarstrap 的配置目录，不依赖原文件。</div>
+                      </div>
+                      <div class="heading-actions">
+                        <m3e-button variant="tonal" id="pickUiBgBtn">
+                          <span class="ico sm" slot="icon" data-ico="upload"></span>
+                          选择图片
+                        </m3e-button>
+                        <m3e-button variant="text" id="removeUiBgBtn" hidden>移除背景</m3e-button>
+                      </div>
+                    </div>
+                    <div class="m3e-list">
+                      <div class="m3e-list-item">
+                        <div class="item-copy">
+                          <div class="item-title">填充方式</div>
+                          <div class="item-desc">自动：等比铺满窗口并裁掉多余部分；平铺：按原尺寸重复；居中：保持原尺寸居中；拉伸：铺满窗口（可能变形）。</div>
+                        </div>
+                        <m3e-form-field class="m3-select-field" variant="outlined" hide-subscript="always">
+                          <m3e-select class="m3-select" panel-class="m3-select-panel" id="selUiBgFill" aria-label="启动器界面背景填充方式">
+                            <span slot="arrow" class="ico sm" data-ico="chevronDown"></span>
+                            <m3e-option value="auto" selected>自动</m3e-option>
+                            <m3e-option value="tile">平铺</m3e-option>
+                            <m3e-option value="center">居中</m3e-option>
+                            <m3e-option value="stretch">拉伸</m3e-option>
+                          </m3e-select>
+                        </m3e-form-field>
+                      </div>
+                      <div class="m3e-list-item bg-slider-item">
+                        <div class="item-copy">
+                          <div class="item-title" id="uiBgBlurLabel">背景模糊</div>
+                          <div class="item-desc">调节背景的模糊程度（0–30 像素）。</div>
+                        </div>
+                        <div class="bg-slider">
+                          <m3e-slider id="uiBgBlur" min="0" max="30" step="1" size="small" aria-labelledby="uiBgBlurLabel">
+                            <m3e-slider-thumb id="uiBgBlurThumb" value="0"></m3e-slider-thumb>
+                          </m3e-slider>
+                          <span id="uiBgBlurValue">0 px</span>
+                        </div>
+                      </div>
+                      <div class="m3e-list-item bg-slider-item">
+                        <div class="item-copy">
+                          <div class="item-title" id="uiBgOpacityLabel">背景不透明度</div>
+                          <div class="item-desc">越低越能透出主题底色（0–100%）。</div>
+                        </div>
+                        <div class="bg-slider">
+                          <m3e-slider id="uiBgOpacity" min="0" max="100" step="1" size="small" aria-labelledby="uiBgOpacityLabel">
+                            <m3e-slider-thumb id="uiBgOpacityThumb" value="100"></m3e-slider-thumb>
+                          </m3e-slider>
+                          <span id="uiBgOpacityValue">100%</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="solid-card bg-card">
+                    <div class="bg-head">
+                      <div class="item-copy">
+                        <div class="item-title">启动窗口背景</div>
+                        <div class="item-desc">应用到启动 Roblox 时显示的启动卡片背景。</div>
+                      </div>
+                      <div class="heading-actions">
+                        <m3e-button variant="tonal" id="pickLaunchBgBtn">
+                          <span class="ico sm" slot="icon" data-ico="upload"></span>
+                          选择图片
+                        </m3e-button>
+                        <m3e-button variant="text" id="removeLaunchBgBtn" hidden>移除背景</m3e-button>
+                      </div>
+                    </div>
+                    <div class="m3e-list">
+                      <div class="m3e-list-item">
+                        <div class="item-copy">
+                          <div class="item-title">填充方式</div>
+                          <div class="item-desc">与启动器背景相同的四种填充方式。</div>
+                        </div>
+                        <m3e-form-field class="m3-select-field" variant="outlined" hide-subscript="always">
+                          <m3e-select class="m3-select" panel-class="m3-select-panel" id="selLaunchBgFill" aria-label="启动窗口背景填充方式">
+                            <span slot="arrow" class="ico sm" data-ico="chevronDown"></span>
+                            <m3e-option value="auto" selected>自动</m3e-option>
+                            <m3e-option value="tile">平铺</m3e-option>
+                            <m3e-option value="center">居中</m3e-option>
+                            <m3e-option value="stretch">拉伸</m3e-option>
+                          </m3e-select>
+                        </m3e-form-field>
+                      </div>
+                      <div class="m3e-list-item bg-slider-item">
+                        <div class="item-copy">
+                          <div class="item-title" id="launchBgBlurLabel">背景模糊</div>
+                          <div class="item-desc">调节背景的模糊程度（0–30 像素）。</div>
+                        </div>
+                        <div class="bg-slider">
+                          <m3e-slider id="launchBgBlur" min="0" max="30" step="1" size="small" aria-labelledby="launchBgBlurLabel">
+                            <m3e-slider-thumb id="launchBgBlurThumb" value="0"></m3e-slider-thumb>
+                          </m3e-slider>
+                          <span id="launchBgBlurValue">0 px</span>
+                        </div>
+                      </div>
+                      <div class="m3e-list-item bg-slider-item">
+                        <div class="item-copy">
+                          <div class="item-title" id="launchBgOpacityLabel">背景不透明度</div>
+                          <div class="item-desc">越低越能透出主题底色（0–100%）。</div>
+                        </div>
+                        <div class="bg-slider">
+                          <m3e-slider id="launchBgOpacity" min="0" max="100" step="1" size="small" aria-labelledby="launchBgOpacityLabel">
+                            <m3e-slider-thumb id="launchBgOpacityThumb" value="100"></m3e-slider-thumb>
+                          </m3e-slider>
+                          <span id="launchBgOpacityValue">100%</span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1555,6 +1756,10 @@
         <span class="ico" data-ico="dashboard"></span>
         <span>概览</span>
       </button>
+      <button class="mobile-btn" data-page="history" type="button">
+        <span class="ico" data-ico="clock"></span>
+        <span>历史</span>
+      </button>
       <button class="mobile-btn" data-page="integrations" type="button">
         <span class="ico" data-ico="hub"></span>
         <span>集成</span>
@@ -1625,6 +1830,7 @@
     <!-- One surface for actual starts, previews and reopening the last log. -->
     <section id="launchWindow" class="launch-window" aria-label="启动窗口" tabindex="-1" hidden>
       <div class="launch-block" id="launchBlock" data-style="m3e">
+        <div class="launch-backdrop" id="launchBackdrop" hidden aria-hidden="true"><div class="launch-backdrop-image"></div></div>
         <header class="launch-chrome">
           <span class="launch-client" id="launchClient">Roblox Player</span>
           <m3e-icon-button variant="standard" id="launchMinimize" aria-label="最小化启动窗口">

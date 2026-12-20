@@ -1,7 +1,7 @@
 export const en = {
   lang: 'en', locale: 'en_US', other: '简体中文', short: '中文',
   homeTitle: 'VStarstrap. — Roblox launcher for Windows', downloadTitle: 'Download for Windows | VStarstrap.',
-  description: 'Manage Roblox Player and Studio, customize fonts and Mods, control game audio, rejoin a server and save your last 30 seconds with VStarstrap for Windows.',
+  description: 'Manage Roblox Player and Studio, customize fonts and Mods, control game audio, rejoin a server and save your last 2 minutes (adjustable) with VStarstrap for Windows.',
   downloadDescription: 'Get the VStarstrap installer for Windows x64. Check system requirements, release notes and installation instructions.',
   skip: 'Skip to content', navigation: 'Main', menu: 'Toggle navigation', footer: 'Resources',
   features: 'Features', faq: 'FAQ', guide: 'Docs', download: 'Download', get: 'Get for Windows',
@@ -20,12 +20,12 @@ export const en = {
     launch: ['Launch and manage', 'Pick up where you left off', 'Paste a link or Place ID, or jump back in from your play history. VStarstrap manages Player and Studio separately and checks for updates and missing files on launch.', 'Quick join and recently played section of the launcher'],
     mods: ['Fonts and Mods', 'Give Roblox a different look', 'Import fonts and Mods, then switch back to the defaults whenever you want. Change common FastFlags with a toggle or import your own JSON.', 'Font preview and common FastFlags switches'],
     overlay: ['In-game overlay', 'Adjust the volume without leaving the game', 'Press {overlay} to change Roblox audio, copy a join link or reconnect to your server. Position the controls, status pill and notification island where you want them.', 'In-game panel with rejoin, volume and recording controls'],
-    replay: ['Instant replay', 'Save the last 30 seconds', 'With automatic replay enabled, press {save} to keep the moment you just caught as an MP4. Or start recording manually to capture a full session.', 'An example of the replay notification over a game scene'],
+    replay: ['Instant replay', 'Keep the moment you just caught', 'With automatic replay enabled, press {save} to keep the moment you just caught as an MP4. Replay length is adjustable from 30 seconds up to 10 minutes, defaulting to 2 minutes. Or start recording manually to capture a full session.', 'An example of the replay notification over a game scene'],
     integrations: ['Integrations', 'Show friends what you’re playing', 'With activity tracking on, share your current experience and play time on Discord. Streaming on Bilibili? RB-Linker helps you handle friend requests from chat.', 'Discord Rich Presence and RB-Linker settings'],
   },
   minimal: 'Minimal', recentTime: 'Just now', recentYesterday: 'Yesterday', again: 'Rejoin',
   clipHint: 'FFmpeg is included. Replay and recording require a compatible Windows build and GPU.',
-  capture: 'Recording requirements', demo: 'Preview notification', saved: 'Last 30 seconds saved', simulated: 'Replay preview · MP4',
+  capture: 'Recording requirements', demo: 'Preview notification', saved: 'Last 2 minutes saved', simulated: 'Replay preview · MP4',
   questions: [
     ['What is VStarstrap?', 'VStarstrap is a third-party Roblox launcher for Windows. It installs and updates Player and Studio, and adds appearance settings, in-game controls and replays. It doesn’t replace the Roblox client itself.'],
     ['Which operating systems are supported?', 'VStarstrap is built for 64-bit Windows 10 and 11. Replay and recording require Windows build 20348 or newer and a graphics driver with hardware encoding support.'],

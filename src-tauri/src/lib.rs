@@ -1,6 +1,7 @@
 mod activity;
 mod app_update;
 mod audio_tools;
+mod backgrounds;
 mod deployment;
 mod discord;
 mod game_fonts;
@@ -171,6 +172,33 @@ pub struct RecentGame {
     pub letter: String,
 }
 
+/// One finished (or replaced) play session, kept in local history.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameHistoryEntry {
+    pub id: String,
+    pub title: String,
+    pub started: String,
+    pub duration_secs: u64,
+    #[serde(default)]
+    pub region: String,
+    #[serde(default)]
+    pub letter: String,
+}
+
+/// Aggregated play time per game, derived from finished sessions.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameStat {
+    pub id: String,
+    pub title: String,
+    pub total_secs: u64,
+    pub sessions: u64,
+    pub last_played: String,
+    #[serde(default)]
+    pub letter: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ActivityEvent {
@@ -185,6 +213,8 @@ pub(crate) struct ActivityEvent {
 pub struct BackendState {
     pub config: Value,
     pub recent_games: Vec<RecentGame>,
+    pub game_history: Vec<GameHistoryEntry>,
+    pub game_stats: Vec<GameStat>,
     pub mods: Vec<ModItem>,
     pub cache_items: Vec<CacheItem>,
     pub fast_flags: Value,
@@ -275,13 +305,15 @@ async fn load_backend_state(app: AppHandle, legacy_config: Option<Value>) -> Res
         let mods=scan_mods_internal(&app,&config)?;
         let cache_items=scan_cache_internal(&app)?;
         let recent_games=recent_games_from_config(&config);
+        let game_history=game_history_from_config(&config);
+        let game_stats=game_stats_from_config(&config);
         let fast_flags=config["fastFlags"].clone();
         let (player_allowed_flags, player_allowlist_updated_at)=load_cached_allowlist(&app);
         activity::configure(&app,&config);
         refresh_player_allowlist_background(app.clone());
         let capabilities=json!({"protocolLaunch":protocol::startup().map(|link|link.is_some()),"platform":std::env::consts::OS,"playerFastFlags":"pass-through", "installations":deployment::installations(&app)?,
             "activityTracking":cfg!(windows),"serverLocation":cfg!(windows),"discord":cfg!(windows),"discordJoin":cfg!(windows),"multiInstance":cfg!(windows)});
-        Ok(BackendState{config,recent_games,mods,cache_items,fast_flags,capabilities,player_allowed_flags,player_allowlist_updated_at})
+        Ok(BackendState{config,recent_games,game_history,game_stats,mods,cache_items,fast_flags,capabilities,player_allowed_flags,player_allowlist_updated_at})
     }).await.map_err(|e|e.to_string())?
 }
 
@@ -290,7 +322,11 @@ fn save_config(app: AppHandle, config: Value) -> Result<(),String> {
     let state=app.state::<RuntimeState>();
     let _guard=lock(&state.config);
     let mut config=normalize_config(config)?;
-    config["recentGames"]=read_config(&app)?["recentGames"].clone();
+    // Play history is written by the activity watcher, never by the WebView.
+    let stored=read_config(&app)?;
+    for key in ["recentGames","gameHistory","gameStats"] {
+        config[key]=stored[key].clone();
+    }
     config["schemaVersion"]=json!(3);
     config["updatedAt"]=json!(Utc::now().to_rfc3339());
     write_config(&app,&config)?;
@@ -328,6 +364,18 @@ fn clear_history(app:AppHandle)->Result<(),String> {
     let mut config=read_config(&app)?;
     config["recentGames"]=json!([]);
     write_config(&app,&config)
+}
+
+#[tauri::command]
+fn clear_game_history(app:AppHandle)->Result<(),String> {
+    let state=app.state::<RuntimeState>();
+    let _guard=lock(&state.config);
+    let mut config=read_config(&app)?;
+    config["gameHistory"]=json!([]);
+    config["gameStats"]=json!([]);
+    write_config(&app,&config)?;
+    let _=app.emit("vstarstrap:game-history-updated",json!({"history":[],"stats":[]}));
+    Ok(())
 }
 
 #[tauri::command]
@@ -381,6 +429,40 @@ fn check_update(app: AppHandle, channel: String) -> Result<(), String> {
             let _files = state.files.try_lock().map_err(|_| "正在操作客户端文件，请稍后重试")?;
             tauri::async_runtime::block_on(check_update_internal(&app, &channel))
         })).unwrap_or_else(|_| Err("客户端更新意外中断，请重试".into()));
+        *lock(&state.launch) = Phase::Idle;
+        match result {
+            Ok(update) => {
+                let _ = app.emit("vstarstrap:update-result", update);
+            }
+            Err(error) => {
+                let _ = app.emit("vstarstrap:update-error", json!({ "channel": channel, "message": error }));
+            }
+        }
+    }).map_err(|e| {
+        *lock(&handle.state::<RuntimeState>().launch) = Phase::Idle;
+        io_error(e)
+    })?;
+    Ok(())
+}
+
+// Re-downloads and replaces the installed client even when the local copy
+// still verifies. Runs through the same update phase and events as check_update.
+#[tauri::command]
+fn reinstall_roblox(app: AppHandle, target: String, channel: String) -> Result<(), String> {
+    let target = match target.trim().to_ascii_lowercase().as_str() {
+        "studio" => Target::Studio,
+        "player" | "" => Target::Player,
+        _ => return Err("未知的客户端目标".into()),
+    };
+    let channel = normalize_channel(&channel)?;
+    let handle = app.clone();
+    lock(&handle.state::<RuntimeState>().launch).begin_update()?;
+    thread::Builder::new().spawn(move || {
+        let state = app.state::<RuntimeState>();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _files = state.files.try_lock().map_err(|_| "正在操作客户端文件，请稍后重试")?;
+            tauri::async_runtime::block_on(deployment::reinstall_internal(&app, target, &channel))
+        })).unwrap_or_else(|_| Err("重装客户端意外中断，请重试".into()));
         *lock(&state.launch) = Phase::Idle;
         match result {
             Ok(update) => {
@@ -830,6 +912,20 @@ fn parse_byte_range(value: &str, total: u64) -> Option<(u64, u64)> {
     Some((start, end))
 }
 
+/// Copies a user-picked image into the app data directory for use as the
+/// launcher or launch-window background. Returns the stored file name.
+#[tauri::command]
+async fn import_background(app: AppHandle, target: String, source: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || backgrounds::import_background(&app, &target, &source))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn remove_background(app: AppHandle, target: String) -> Result<(), String> {
+    backgrounds::remove_background(&app, &target)
+}
+
 #[tauri::command]
 async fn scan_mods(app:AppHandle)->Result<Vec<ModItem>,String> {
     tauri::async_runtime::spawn_blocking(move ||scan_mods_internal(&app,&read_config(&app)?)).await.map_err(|e|e.to_string())?
@@ -1066,11 +1162,13 @@ pub fn run() {
             save_config,
             configure_activity,
             clear_history,
+            clear_game_history,
             begin_launch,
             abort_launch,
             launch,
             stop_launch,
             check_update,
+            reinstall_roblox,
             list_roblox_versions,
             install_roblox_version,
             scan_cache,
@@ -1083,6 +1181,8 @@ pub fn run() {
             clear_image_cache,
             export_images,
             cancel_image_export,
+            import_background,
+            remove_background,
             scan_mods,
             import_mod,
             open_mods_folder,
@@ -1158,6 +1258,21 @@ pub fn run() {
                         .body(bytes)
                         .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
                 }
+                Err(_) => tauri::http::Response::builder()
+                    .status(404)
+                    .body(Vec::new())
+                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+            }
+        })
+        .register_uri_scheme_protocol("vstarbg", |ctx, request| {
+            let name = request.uri().path().trim_start_matches('/').to_string();
+            match backgrounds::serve(ctx.app_handle(), &name) {
+                Ok((bytes, mime)) => tauri::http::Response::builder()
+                    .status(200)
+                    .header(tauri::http::header::CONTENT_TYPE, mime)
+                    .header(tauri::http::header::CACHE_CONTROL, "max-age=31536000, immutable")
+                    .body(bytes)
+                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
                 Err(_) => tauri::http::Response::builder()
                     .status(404)
                     .body(Vec::new())
@@ -1388,7 +1503,13 @@ pub(crate) fn default_config() -> Value {
         "customFont": null,
         "mods": [],
         "deployment": { "channel": "LIVE", "autoUpdate": true, "pinnedPlayerVersion": "", "pinnedStudioVersion": "" },
-        "recentGames": []
+        "recentGames": [],
+        "gameHistory": [],
+        "gameStats": [],
+        "backgrounds": {
+            "ui": { "image": "", "fill": "auto", "blur": 0, "opacity": 100 },
+            "launch": { "image": "", "fill": "auto", "blur": 0, "opacity": 100 }
+        }
     })
 }
 
@@ -1446,7 +1567,7 @@ fn normalize_config(mut cfg:Value)->Result<Value,String>{
     for field in ["theme","engine","integrations","deployment","fastFlags"]{
         if !cfg[field].is_object(){return Err(format!("配置项 {field} 必须是对象"));}
     }
-    for field in ["mods","customApps","recentGames"]{
+    for field in ["mods","customApps","recentGames","gameHistory","gameStats"]{
         if !cfg[field].as_array().is_some_and(|a|a.iter().all(Value::is_object)) {return Err(format!("配置项 {field} 格式错误"));}
     }
     if !cfg["engine"]["fps"].as_u64().is_some_and(|fps|fps<=360){return Err("帧率必须在 0–360 内".into());}
@@ -1463,6 +1584,23 @@ fn normalize_config(mut cfg:Value)->Result<Value,String>{
     let overlay:overlay::Preferences=serde_json::from_value(cfg["overlay"].clone()).map_err(|_|"游戏内菜单设置无效")?;
     overlay.validate()?;
     cfg["overlay"]=json!(overlay);
+    if !cfg["backgrounds"].is_object() { return Err("背景图片配置无效".into()); }
+    for (target, prefix) in [("ui","ui-"),("launch","launch-")] {
+        let item = &cfg["backgrounds"][target];
+        let image = item["image"].as_str().unwrap_or("\u{0}");
+        let valid_image = image.is_empty()
+            || (image.len() <= 96
+                && image.starts_with(prefix)
+                && image.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.'));
+        if !item.is_object()
+            || !valid_image
+            || !matches!(item["fill"].as_str(), Some("auto"|"tile"|"center"|"stretch"))
+            || !item["blur"].as_u64().is_some_and(|v| v <= 30)
+            || !item["opacity"].as_u64().is_some_and(|v| v <= 100)
+        {
+            return Err("背景图片配置无效".into());
+        }
+    }
     game_fonts::validate_config(&cfg)?;
     let channel=normalize_channel(cfg["deployment"]["channel"].as_str().unwrap_or_default())?;
     cfg["deployment"]["channel"]=json!(channel);
@@ -1521,8 +1659,18 @@ fn write_bytes(path:&Path,bytes:&[u8])->Result<(),String>{
     Ok(())
 }
 
-fn recent_games_from_config(config: &Value) -> Vec<RecentGame> {
+pub(crate) fn recent_games_from_config(config: &Value) -> Vec<RecentGame> {
     serde_json::from_value(config.get("recentGames").cloned().unwrap_or_else(|| json!([])))
+        .unwrap_or_default()
+}
+
+pub(crate) fn game_history_from_config(config: &Value) -> Vec<GameHistoryEntry> {
+    serde_json::from_value(config.get("gameHistory").cloned().unwrap_or_else(|| json!([])))
+        .unwrap_or_default()
+}
+
+pub(crate) fn game_stats_from_config(config: &Value) -> Vec<GameStat> {
+    serde_json::from_value(config.get("gameStats").cloned().unwrap_or_else(|| json!([])))
         .unwrap_or_default()
 }
 

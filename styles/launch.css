@@ -176,3 +176,30 @@ html:not(.desktop) .launch-window .launch-block { max-width: calc(100vw - 32px);
 [data-style="minimal"] .launch-pct { font-size: 20px; }
 [data-style="minimal"] .launch-actions { height: 58px; padding-inline: 5px 12px; }
 [data-style="minimal"] .launch-log { font-size: 11px; }
+
+/* Custom launch-window background: a clipped image layer under all content. */
+.launch-block { position: relative; isolation: isolate; }
+.launch-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.launch-backdrop-image {
+  position: absolute;
+  inset: -40px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+.launch-backdrop-image[data-fill="auto"] { background-size: cover; background-position: center; background-repeat: no-repeat; }
+.launch-backdrop-image[data-fill="tile"] { background-size: auto; background-repeat: repeat; background-position: top left; }
+.launch-backdrop-image[data-fill="center"] { background-size: auto; background-repeat: no-repeat; background-position: center; }
+.launch-backdrop-image[data-fill="stretch"] { background-size: 100% 100%; background-repeat: no-repeat; background-position: center; }
+.launch-block.has-launch-bg { background: transparent; }
+.launch-block.has-launch-bg .launch-body { background: color-mix(in srgb, var(--sys-surface-container) 68%, transparent); }
+.launch-block.has-launch-bg .launch-actions { background: color-mix(in srgb, var(--sys-surface-container-low) 68%, transparent); }
+.launch-block.has-launch-bg .launch-log { background: color-mix(in srgb, var(--sys-surface-container-low) 78%, transparent); }
+.launch-block.has-launch-bg .launch-chrome { color: var(--sys-on-surface); }

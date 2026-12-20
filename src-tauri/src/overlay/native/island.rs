@@ -18,7 +18,7 @@ pub(in crate::overlay) enum Notice {
     Joined { title: String, region: String },
     RecordingStarted { monitor: bool },
     RecordingStopped { seconds: u64, saved: bool },
-    ReplaySaved { seconds: u8 },
+    ReplaySaved { seconds: u16 },
     ScreenshotSaved,
     Discord { enabled: bool },
     FriendRequestSent { username: String },
@@ -465,6 +465,9 @@ mod tests {
             metrics: Metrics::default(),
             title: "Game".into(),
             region: "东京".into(),
+            server_ip: String::new(),
+            restricted: false,
+            reserved: false,
         };
         let mut pending = Notice::Joined {
             title: String::new(),

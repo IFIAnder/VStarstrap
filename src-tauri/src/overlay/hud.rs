@@ -356,6 +356,9 @@ mod tests {
             link: None,
             started: now.timestamp() - 84,
             metrics: Default::default(),
+            server_ip: String::new(),
+            restricted: false,
+            reserved: false,
         };
         assert_eq!(
             items(&status, Some(&room), &prefs, now, None),
