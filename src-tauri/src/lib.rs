@@ -765,6 +765,71 @@ fn image_payload(app: &AppHandle, id: &str) -> Result<(Vec<u8>, &'static str), S
     Ok((bytes, mime))
 }
 
+/// Streams a scanned cached audio file to an `<audio>` element through the
+/// `vstaraudio` URI scheme. Single-range requests are honoured so seeking
+/// works; only ids present in the current scan result can be requested.
+fn audio_payload(
+    app: &AppHandle,
+    id: &str,
+    range_header: Option<&str>,
+) -> Result<(Vec<u8>, &'static str, Option<(u64, u64, u64)>), String> {
+    let state = app.state::<RuntimeState>();
+    let item = lock(&state.audio)
+        .iter()
+        .find(|item| item.id == id)
+        .cloned()
+        .ok_or_else(|| "音频不在当前扫描结果中".to_string())?;
+    let path = PathBuf::from(&item.path);
+    guard_path(&path)?;
+    let total = item.length;
+    if total == 0 {
+        return Err("音频数据为空".to_string());
+    }
+    let parsed = range_header.and_then(|value| parse_byte_range(value, total));
+    let (start, end) = parsed.unwrap_or((0, total - 1));
+    let length = end - start + 1;
+    let mut file = fs::File::open(&path).map_err(|e| format!("无法读取缓存文件：{e}"))?;
+    use std::io::{Read, Seek, SeekFrom};
+    file.seek(SeekFrom::Start(item.offset + start)).map_err(io_error)?;
+    let mut bytes = vec![0u8; length as usize];
+    file.read_exact(&mut bytes).map_err(|e| format!("读取音频数据失败：{e}"))?;
+    let mime = match item.format.as_str() {
+        "ogg" => "audio/ogg",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "flac" => "audio/flac",
+        _ => "application/octet-stream",
+    };
+    Ok((bytes, mime, parsed.map(|(start, end)| (start, end, total))))
+}
+
+/// Parses a single `bytes=` range header into inclusive offsets, clamping the
+/// end to the payload length. Returns `None` for anything it cannot serve.
+fn parse_byte_range(value: &str, total: u64) -> Option<(u64, u64)> {
+    let spec = value.trim().strip_prefix("bytes=")?;
+    if spec.contains(',') {
+        return None;
+    }
+    let (raw_start, raw_end) = spec.split_once('-')?;
+    let start = if raw_start.trim().is_empty() {
+        0
+    } else {
+        raw_start.trim().parse::<u64>().ok()?
+    };
+    if start >= total {
+        return None;
+    }
+    let end = if raw_end.trim().is_empty() {
+        total - 1
+    } else {
+        raw_end.trim().parse::<u64>().ok()?.min(total - 1)
+    };
+    if end < start {
+        return None;
+    }
+    Some((start, end))
+}
+
 #[tauri::command]
 async fn scan_mods(app:AppHandle)->Result<Vec<ModItem>,String> {
     tauri::async_runtime::spawn_blocking(move ||scan_mods_internal(&app,&read_config(&app)?)).await.map_err(|e|e.to_string())?
@@ -1058,6 +1123,41 @@ pub fn run() {
                     .header(tauri::http::header::CACHE_CONTROL, "no-store")
                     .body(bytes)
                     .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+                Err(_) => tauri::http::Response::builder()
+                    .status(404)
+                    .body(Vec::new())
+                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+            }
+        })
+        .register_uri_scheme_protocol("vstaraudio", |ctx, request| {
+            let id = request.uri().path().trim_start_matches('/').to_string();
+            let range = request
+                .headers()
+                .get(tauri::http::header::RANGE)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned);
+            match audio_payload(ctx.app_handle(), &id, range.as_deref()) {
+                Ok((bytes, mime, range)) => {
+                    let mut builder = tauri::http::Response::builder()
+                        .status(if range.is_some() { 206 } else { 200 })
+                        .header(tauri::http::header::CONTENT_TYPE, mime)
+                        .header(tauri::http::header::ACCEPT_RANGES, "bytes")
+                        .header(tauri::http::header::CACHE_CONTROL, "no-store");
+                    if let Some((start, end, total)) = range {
+                        builder = builder
+                            .header(
+                                tauri::http::header::CONTENT_RANGE,
+                                format!("bytes {start}-{end}/{total}"),
+                            )
+                            .header(
+                                tauri::http::header::CONTENT_LENGTH,
+                                (end - start + 1).to_string(),
+                            );
+                    }
+                    builder
+                        .body(bytes)
+                        .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+                }
                 Err(_) => tauri::http::Response::builder()
                     .status(404)
                     .body(Vec::new())

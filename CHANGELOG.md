@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.1-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.2.0-alpha...v0.2.1-alpha) (2026-12-20)
+
+
+### 新功能
+
+* **tools:** 工具页改为工具卡片首页，点击卡片进入音频 / 图像提取工具，并支持一键返回
+* **tools:** 扫描结果默认折叠且默认全选，可直接一键导出全部；需要时点「展开列表」逐个选择
+* **tools:** 音频列表支持实时试听（`vstaraudio` 协议，支持拖动进度），图像卡片支持点击缩略图大图预览
+* **deployment:** 新增「自动更新启动器」开关，可关闭启动器自动检查与下载更新，仍可手动检查或选择版本
+
 ## [0.2.0-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.1.5-alpha...v0.2.0-alpha) (2026-12-20)
 
 

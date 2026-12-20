@@ -931,6 +931,13 @@
                     </div>
                     <span class="version-pill" id="appVersionPill"></span>
                   </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">自动更新启动器</div>
+                      <div class="item-desc">开启后每次打开 VStarstrap 都会在后台检查并下载新版本，退出时自动安装。关闭后仍可随时点击「检查启动器更新」或「选择版本」手动更新。</div>
+                    </div>
+                    <m3e-switch id="swAppAutoUpdate" icons="selected" checked></m3e-switch>
+                  </div>
                 </div>
               </div>
 
@@ -1140,9 +1147,45 @@
 
             <!-- PAGE 9: TOOLS -->
             <section class="page-view" id="page-tools">
+              <div class="tool-home" id="toolHomeView">
+                <div class="group-wrap">
+                  <div class="group-heading">
+                    <span>工具</span>
+                    <span class="heading-hint">从 Roblox 缓存中提取游戏资源</span>
+                  </div>
+                  <div class="preset-grid tool-card-grid" id="toolCards">
+                    <button class="preset-tile" data-tool="audio" type="button">
+                      <div class="preset-top">
+                        <span class="ico sm" data-ico="volume"></span>
+                        <span class="preset-tag">音频</span>
+                      </div>
+                      <div class="preset-title">游戏音频提取</div>
+                      <div class="preset-desc">扫描 Roblox 缓存，识别 OGG / MP3 / WAV / FLAC 音频，按时长与时间分类，并转码导出为 OGG 或 MP3。</div>
+                    </button>
+                    <button class="preset-tile" data-tool="image" type="button">
+                      <div class="preset-top">
+                        <span class="ico sm" data-ico="palette"></span>
+                        <span class="preset-tag">图像</span>
+                      </div>
+                      <div class="preset-title">图像与印花提取</div>
+                      <div class="preset-desc">找出缓存中的游戏缩略图、图标与印花贴图，在线预览、转码并批量导出。</div>
+                    </button>
+                  </div>
+                  <p class="tool-home-note item-desc">所有扫描、预览与导出都在本机完成，不会上传任何缓存文件。点击卡片进入对应工具。</p>
+                </div>
+              </div>
+
+              <div class="tool-view" id="audioToolView" hidden>
+                <div class="tool-view-bar">
+                  <m3e-button variant="text" id="audioToolBackBtn">
+                    <span class="ico sm" slot="icon" data-ico="arrowLeft"></span>
+                    返回工具
+                  </m3e-button>
+                  <span class="tool-view-title">游戏音频提取</span>
+                </div>
               <div class="group-wrap">
                 <div class="group-heading">
-                  <span>Roblox 游戏音频提取</span>
+                  <span>扫描缓存</span>
                   <div class="heading-actions">
                     <m3e-button variant="tonal" id="clearAudioCacheBtn">
                       <span class="ico sm" slot="icon" data-ico="trash"></span>
@@ -1192,8 +1235,10 @@
                     <label for="audioSelectAll"><m3e-checkbox id="audioSelectAll"></m3e-checkbox>全选当前列表</label>
                     <span class="audio-count" id="audioSelectHint">已选 0 个</span>
                     <m3e-button variant="text" id="audioClearSelectionBtn">清空选择</m3e-button>
+                    <m3e-button variant="tonal" id="audioToggleListBtn">展开列表</m3e-button>
                   </div>
-                  <div class="audio-groups" id="audioList"></div>
+                  <div class="audio-collapsed-note" id="audioCollapsedNote" role="status" hidden></div>
+                  <div class="audio-groups" id="audioList" hidden></div>
                   <div class="empty-block" id="audioEmpty">
                     <span class="ico" data-ico="volume" aria-hidden="true"></span>
                     <div class="item-title">还没有扫描结果</div>
@@ -1250,10 +1295,19 @@
                   <m3e-linear-progress-indicator id="audioExportProgress" aria-label="音频导出进度" max="100" value="0" hidden></m3e-linear-progress-indicator>
                 </div>
               </div>
+              </div>
 
+              <div class="tool-view" id="imageToolView" hidden>
+                <div class="tool-view-bar">
+                  <m3e-button variant="text" id="imageToolBackBtn">
+                    <span class="ico sm" slot="icon" data-ico="arrowLeft"></span>
+                    返回工具
+                  </m3e-button>
+                  <span class="tool-view-title">图像与印花提取</span>
+                </div>
               <div class="group-wrap">
                 <div class="group-heading">
-                  <span>Roblox 图像与印花提取</span>
+                  <span>扫描图像缓存</span>
                   <div class="heading-actions">
                     <m3e-button variant="tonal" id="clearImageCacheBtn">
                       <span class="ico sm" slot="icon" data-ico="trash"></span>
@@ -1303,8 +1357,10 @@
                     <label for="imageSelectAll"><m3e-checkbox id="imageSelectAll"></m3e-checkbox>全选当前列表</label>
                     <span class="audio-count" id="imageSelectHint">已选 0 个</span>
                     <m3e-button variant="text" id="imageClearSelectionBtn">清空选择</m3e-button>
+                    <m3e-button variant="tonal" id="imageToggleListBtn">展开列表</m3e-button>
                   </div>
-                  <div class="image-groups" id="imageList"></div>
+                  <div class="audio-collapsed-note" id="imageCollapsedNote" role="status" hidden></div>
+                  <div class="image-groups" id="imageList" hidden></div>
                   <div class="empty-block" id="imageEmpty">
                     <span class="ico" data-ico="palette" aria-hidden="true"></span>
                     <div class="item-title">还没有图像结果</div>
@@ -1362,6 +1418,8 @@
                   <m3e-linear-progress-indicator id="imageExportProgress" aria-label="图像导出进度" max="100" value="0" hidden></m3e-linear-progress-indicator>
                 </div>
               </div>
+              </div>
+              <audio id="audioPreview" preload="none"></audio>
             </section>
 
             <!-- PAGE 10: ABOUT -->
@@ -1636,6 +1694,19 @@
       <div class="item-desc" id="appVersionsHint">版本列表来自 GitHub Releases。升级或降级都会下载并校验安装包，退出 VStarstrap 时自动安装。</div>
       <div class="version-list" id="appVersionsList" role="list" aria-label="可用版本"></div>
       <div class="version-dialog-status" id="appVersionsStatus" role="status" aria-live="polite"></div>
+    </dialog>
+
+    <dialog class="modal-dialog image-preview-dialog" id="imagePreviewDialog" closedby="any" aria-labelledby="imagePreviewTitle">
+      <form method="dialog" class="modal-heading">
+        <h1 id="imagePreviewTitle">图像预览</h1>
+        <button type="submit" class="modal-close" aria-label="关闭">
+          <span class="ico" data-ico="close"></span>
+        </button>
+      </form>
+      <div class="image-preview-stage">
+        <img id="imagePreviewImg" alt="" />
+      </div>
+      <div class="item-desc image-preview-meta" id="imagePreviewMeta" role="status"></div>
     </dialog>
 
     <div class="snackbar" id="snackbar" role="status" aria-live="polite">

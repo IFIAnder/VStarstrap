@@ -119,6 +119,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     pinnedPlaces: [],
     profiles: [],
     activeProfile: '',
+    toolsView: 'home',
+    launcherAutoUpdate: true,
     audioTools: { format: 'ogg', outputDir: '', customDir: '', grouping: 'time' },
     audio: {
       items: [],
@@ -128,6 +130,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       exporting: false,
       search: '',
       limit: 100,
+      listExpanded: false,
+      playingId: '',
       selected: {},
       results: {},
       progress: { done: 0, total: 0 },
@@ -145,6 +149,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       exporting: false,
       search: '',
       limit: 100,
+      listExpanded: false,
       selected: {},
       results: {},
       progress: { done: 0, total: 0 },
@@ -539,6 +544,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       grouping: ['time', 'size', 'none'].includes(imageTools.grouping) ? imageTools.grouping : 'time'
     };
     next.images = clone(DEFAULT_STATE.images);
+    next.toolsView = 'home';
+    next.launcherAutoUpdate = config?.launcherAutoUpdate !== false;
     return next;
   }
 
@@ -1125,6 +1132,124 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     return Object.keys(state.audio.selected || {}).filter(id => state.audio.selected[id]);
   }
 
+  /* ── Tools home (tool cards) ───────────────────────────────────────── */
+
+  function renderToolsView() {
+    const view = ['audio', 'image'].includes(state.toolsView) ? state.toolsView : 'home';
+    const home = document.getElementById('toolHomeView');
+    const audioView = document.getElementById('audioToolView');
+    const imageView = document.getElementById('imageToolView');
+    if (home) home.hidden = view !== 'home';
+    if (audioView) audioView.hidden = view !== 'audio';
+    if (imageView) imageView.hidden = view !== 'image';
+    document.querySelectorAll('#toolCards .preset-tile').forEach(tile => {
+      const active = tile.dataset.tool === view;
+      tile.classList.toggle('active', active);
+      tile.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function openTool(tool) {
+    if (!['audio', 'image'].includes(tool)) return;
+    if (state.toolsView !== tool) {
+      state.toolsView = tool;
+      const area = document.querySelector('.scroll-area');
+      if (area) area.scrollTop = 0;
+    }
+    renderToolsView();
+    if (tool === 'audio') renderAudioTools();
+    else renderImageTools();
+  }
+
+  function leaveTool() {
+    state.toolsView = 'home';
+    const area = document.querySelector('.scroll-area');
+    if (area) area.scrollTop = 0;
+    renderToolsView();
+  }
+
+  function bindToolHome() {
+    document.querySelectorAll('#toolCards .preset-tile').forEach(tile => {
+      tile.addEventListener('click', () => openTool(tile.dataset.tool));
+    });
+    document.getElementById('audioToolBackBtn').addEventListener('click', () => {
+      stopAudioPreview();
+      leaveTool();
+    });
+    document.getElementById('imageToolBackBtn').addEventListener('click', () => leaveTool());
+  }
+
+  /* ── Tools: audio preview through the vstaraudio scheme ─────────────── */
+
+  function audioPreviewURL(item) {
+    const internals = window.__TAURI_INTERNALS__;
+    if (!internals || typeof internals.convertFileSrc !== 'function' || !item || !item.id) return '';
+    try {
+      return internals.convertFileSrc(item.id, 'vstaraudio');
+    } catch {
+      return '';
+    }
+  }
+
+  function updateAudioPlayUI() {
+    const list = document.getElementById('audioList');
+    if (!list) return;
+    list.querySelectorAll('[data-audio-play]').forEach(btn => {
+      const playing = btn.dataset.audioPlay === state.audio.playingId;
+      btn.classList.toggle('playing', playing);
+      btn.textContent = playing ? '■ 停止' : '▶ 试听';
+      btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+    });
+  }
+
+  function stopAudioPreview() {
+    const el = document.getElementById('audioPreview');
+    if (el) {
+      try { el.pause(); } catch { /* ignore */ }
+      el.removeAttribute('src');
+      el.load();
+    }
+    state.audio.playingId = '';
+    updateAudioPlayUI();
+  }
+
+  async function toggleAudioPreview(id) {
+    const el = document.getElementById('audioPreview');
+    if (!el) return;
+    if (state.audio.playingId === id) {
+      stopAudioPreview();
+      return;
+    }
+    const item = state.audio.items.find(entry => entry.id === id);
+    if (!item) return;
+    const url = audioPreviewURL(item);
+    if (!url) {
+      showSnackbar('当前环境不支持音频试听', 'alert');
+      return;
+    }
+    state.audio.playingId = id;
+    updateAudioPlayUI();
+    el.src = url;
+    try {
+      await el.play();
+    } catch (error) {
+      state.audio.playingId = '';
+      updateAudioPlayUI();
+      showSnackbar(`无法试听该音频：${error?.message || error}`, 'alert');
+    }
+  }
+
+  function updateAudioCollapsedNote() {
+    const note = document.getElementById('audioCollapsedNote');
+    if (!note) return;
+    const audio = state.audio;
+    const total = filteredAudioItems().length;
+    const selected = audioSelectedIds().length;
+    const visible = total > 0 && !audio.listExpanded;
+    note.hidden = !visible;
+    if (visible) note.textContent = `共 ${total} 个音频，当前已选 ${selected} 个（默认全选，可直接导出）。点击「展开列表」逐个试听与调整选择。`;
+  }
+
   function audioRowHTML(item) {
     const selected = Boolean(state.audio.selected[item.id]);
     const result = state.audio.results[item.id];
@@ -1133,6 +1258,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       : '';
     const errorLine = result && !result.ok ? `<div class="item-desc is-error">${escapeHTML(result.error || '导出失败')}</div>` : '';
     const name = escapeHTML(item.name || '');
+    const playing = state.audio.playingId === item.id;
     return `<div class="audio-row${selected ? ' selected' : ''}" data-audio-row="${escapeHTML(item.id)}">
       <input class="audio-check" type="checkbox" data-audio-check="${escapeHTML(item.id)}" ${selected ? 'checked' : ''} aria-label="选择音频 ${name}" />
       <div class="audio-row-main">
@@ -1145,7 +1271,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         </div>
         ${errorLine}
       </div>
-      <div class="audio-row-actions">${badge}</div>
+      <div class="audio-row-actions">${badge}<button type="button" class="audio-play-btn${playing ? ' playing' : ''}" data-audio-play="${escapeHTML(item.id)}" aria-pressed="${playing ? 'true' : 'false'}" aria-label="试听或停止 ${name}">${playing ? '■ 停止' : '▶ 试听'}</button></div>
     </div>`;
   }
 
@@ -1167,6 +1293,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       all.checked = filtered.length > 0 && filtered.every(item => state.audio.selected[item.id]);
       all.indeterminate = count > 0 && !all.checked;
     }
+    updateAudioCollapsedNote();
     renderAudioExportState();
   }
 
@@ -1202,18 +1329,24 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const groups = groupedAudioItems();
     const total = groups.reduce((sum, group) => sum + group.items.length, 0);
     const limit = Math.max(50, Number(audio.limit) || 100);
-    const parts = [];
+    const expanded = Boolean(audio.listExpanded) && total > 0;
     let rendered = 0;
-    for (const group of groups) {
-      if (rendered >= limit) break;
-      const shown = group.items.slice(0, limit - rendered);
-      rendered += shown.length;
-      if (group.showLabel) {
-        parts.push(`<div class="audio-group-head"><span class="audio-group-title">${escapeHTML(group.label)}</span><span class="audio-group-count">${group.items.length} 个</span></div>`);
+    if (expanded) {
+      const parts = [];
+      for (const group of groups) {
+        if (rendered >= limit) break;
+        const shown = group.items.slice(0, limit - rendered);
+        rendered += shown.length;
+        if (group.showLabel) {
+          parts.push(`<div class="audio-group-head"><span class="audio-group-title">${escapeHTML(group.label)}</span><span class="audio-group-count">${group.items.length} 个</span></div>`);
+        }
+        parts.push(`<div class="audio-group-rows">${shown.map(audioRowHTML).join('')}</div>`);
       }
-      parts.push(`<div class="audio-group-rows">${shown.map(audioRowHTML).join('')}</div>`);
+      list.innerHTML = parts.join('');
+    } else {
+      list.innerHTML = '';
     }
-    list.innerHTML = parts.join('');
+    list.hidden = !expanded;
     const emptyEl = document.getElementById('audioEmpty');
     if (emptyEl) {
       emptyEl.hidden = total > 0;
@@ -1228,13 +1361,19 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     }
     const more = document.getElementById('audioLoadMoreBtn');
     if (more) {
-      more.hidden = rendered >= total;
+      more.hidden = !expanded || rendered >= total;
       more.textContent = `显示更多（剩余 ${Math.max(0, total - rendered)} 个）`;
+    }
+    const toggle = document.getElementById('audioToggleListBtn');
+    if (toggle) {
+      toggle.hidden = total === 0;
+      toggle.textContent = expanded ? '收起列表' : '展开列表';
+      toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     }
     const info = document.getElementById('audioRenderInfo');
     if (info) {
       info.textContent = total
-        ? `共 ${audio.items.length} 个音频 · 当前列表 ${total} 个 · 已显示 ${rendered} 个`
+        ? `共 ${audio.items.length} 个音频 · 当前列表 ${total} 个${expanded ? ` · 已显示 ${rendered} 个` : ' · 列表已折叠'}`
         : (audio.scanned ? `共 ${audio.items.length} 个音频` : '');
     }
     updateAudioSelectionUI();
@@ -1311,7 +1450,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     audio.exporting = false;
     audio.limit = 100;
     audio.search = '';
-    audio.selected = {};
+    audio.listExpanded = false;
+    audio.playingId = '';
+    audio.selected = Object.fromEntries(audio.items.map(item => [item.id, true]));
     audio.results = {};
     audio.progress = { done: 0, total: 0 };
     audio.lastExport = '';
@@ -1518,15 +1659,32 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       state.audio.selected = {};
       updateAudioSelectionUI();
     });
+    document.getElementById('audioToggleListBtn').addEventListener('click', () => {
+      state.audio.listExpanded = !state.audio.listExpanded;
+      if (!state.audio.listExpanded) stopAudioPreview();
+      renderAudioList();
+    });
     document.getElementById('audioList').addEventListener('change', event => {
       const box = event.target.closest('[data-audio-check]');
       if (box) setAudioSelection(box.dataset.audioCheck, box.checked);
     });
     document.getElementById('audioList').addEventListener('click', event => {
       if (event.target.closest('input[type="checkbox"]')) return;
+      const play = event.target.closest('[data-audio-play]');
+      if (play) { void toggleAudioPreview(play.dataset.audioPlay); return; }
       const row = event.target.closest('[data-audio-row]');
       if (row) setAudioSelection(row.dataset.audioRow, !state.audio.selected[row.dataset.audioRow]);
     });
+    const previewEl = document.getElementById('audioPreview');
+    if (previewEl) {
+      previewEl.addEventListener('ended', () => { state.audio.playingId = ''; updateAudioPlayUI(); });
+      previewEl.addEventListener('error', () => {
+        if (!state.audio.playingId) return;
+        state.audio.playingId = '';
+        updateAudioPlayUI();
+        showSnackbar('无法试听该音频，缓存文件可能已失效', 'alert');
+      });
+    }
     document.getElementById('audioLoadMoreBtn').addEventListener('click', () => {
       state.audio.limit = Math.max(50, Number(state.audio.limit) || 100) + 100;
       renderAudioList();
@@ -1639,6 +1797,50 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     }
   }
 
+  function imagePreviewURL(item) {
+    const internals = window.__TAURI_INTERNALS__;
+    if (!internals || typeof internals.convertFileSrc !== 'function' || !item || !item.id) return '';
+    try {
+      return internals.convertFileSrc(item.id, 'vstarimage');
+    } catch {
+      return '';
+    }
+  }
+
+  function openImagePreview(id) {
+    const item = state.images.items.find(entry => entry.id === id);
+    if (!item) return;
+    const dialog = document.getElementById('imagePreviewDialog');
+    const img = document.getElementById('imagePreviewImg');
+    const title = document.getElementById('imagePreviewTitle');
+    const meta = document.getElementById('imagePreviewMeta');
+    if (!dialog || !img) return;
+    const url = imagePreviewURL(item);
+    if (!url) {
+      showSnackbar('当前环境不支持图像预览', 'alert');
+      return;
+    }
+    const name = item.name || '图像预览';
+    if (title) title.textContent = name;
+    img.alt = name;
+    img.src = url;
+    if (meta) {
+      meta.textContent = [formatImageDimensions(item), String(item.format || '').toUpperCase(), formatAudioSize(item.sizeBytes), formatAudioDate(item.mtimeMs)].filter(Boolean).join(' · ');
+    }
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function updateImageCollapsedNote() {
+    const note = document.getElementById('imageCollapsedNote');
+    if (!note) return;
+    const images = state.images;
+    const total = filteredImageItems().length;
+    const selected = imageSelectedIds().length;
+    const visible = total > 0 && !images.listExpanded;
+    note.hidden = !visible;
+    if (visible) note.textContent = `共 ${total} 张图像，当前已选 ${selected} 张（默认全选，可直接导出）。点击「展开列表」逐个预览与调整选择。`;
+  }
+
   function imageCardHTML(item) {
     const selected = Boolean(state.images.selected[item.id]);
     const result = state.images.results[item.id];
@@ -1652,7 +1854,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       ? `<img loading="lazy" decoding="async" src="${url}" alt="${name}" data-image-thumb />`
       : '<span class="image-thumb-fallback">无预览</span>';
     return `<div class="image-card${selected ? ' selected' : ''}" data-image-row="${escapeHTML(item.id)}">
-      <div class="image-thumb">
+      <div class="image-thumb" data-image-preview="${escapeHTML(item.id)}" title="点击预览大图">
         ${thumb}
         <input class="audio-check image-check" type="checkbox" data-image-check="${escapeHTML(item.id)}" ${selected ? 'checked' : ''} aria-label="选择图像 ${name}" />
       </div>
@@ -1690,6 +1892,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       all.checked = filtered.length > 0 && filtered.every(item => state.images.selected[item.id]);
       all.indeterminate = count > 0 && !all.checked;
     }
+    updateImageCollapsedNote();
     renderImageExportState();
   }
 
@@ -1725,18 +1928,24 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const groups = groupedImageItems();
     const total = groups.reduce((sum, group) => sum + group.items.length, 0);
     const limit = Math.max(50, Number(images.limit) || 100);
-    const parts = [];
+    const expanded = Boolean(images.listExpanded) && total > 0;
     let rendered = 0;
-    for (const group of groups) {
-      if (rendered >= limit) break;
-      const shown = group.items.slice(0, limit - rendered);
-      rendered += shown.length;
-      if (group.showLabel) {
-        parts.push(`<div class="audio-group-head"><span class="audio-group-title">${escapeHTML(group.label)}</span><span class="audio-group-count">${group.items.length} 个</span></div>`);
+    if (expanded) {
+      const parts = [];
+      for (const group of groups) {
+        if (rendered >= limit) break;
+        const shown = group.items.slice(0, limit - rendered);
+        rendered += shown.length;
+        if (group.showLabel) {
+          parts.push(`<div class="audio-group-head"><span class="audio-group-title">${escapeHTML(group.label)}</span><span class="audio-group-count">${group.items.length} 个</span></div>`);
+        }
+        parts.push(`<div class="image-grid">${shown.map(imageCardHTML).join('')}</div>`);
       }
-      parts.push(`<div class="image-grid">${shown.map(imageCardHTML).join('')}</div>`);
+      list.innerHTML = parts.join('');
+    } else {
+      list.innerHTML = '';
     }
-    list.innerHTML = parts.join('');
+    list.hidden = !expanded;
     const emptyEl = document.getElementById('imageEmpty');
     if (emptyEl) {
       emptyEl.hidden = total > 0;
@@ -1751,13 +1960,19 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     }
     const more = document.getElementById('imageLoadMoreBtn');
     if (more) {
-      more.hidden = rendered >= total;
+      more.hidden = !expanded || rendered >= total;
       more.textContent = `显示更多（剩余 ${Math.max(0, total - rendered)} 个）`;
+    }
+    const toggle = document.getElementById('imageToggleListBtn');
+    if (toggle) {
+      toggle.hidden = total === 0;
+      toggle.textContent = expanded ? '收起列表' : '展开列表';
+      toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     }
     const info = document.getElementById('imageRenderInfo');
     if (info) {
       info.textContent = total
-        ? `共 ${images.items.length} 张图像 · 当前列表 ${total} 张 · 已显示 ${rendered} 张`
+        ? `共 ${images.items.length} 张图像 · 当前列表 ${total} 张${expanded ? ` · 已显示 ${rendered} 张` : ' · 列表已折叠'}`
         : (images.scanned ? `共 ${images.items.length} 张图像` : '');
     }
     updateImageSelectionUI();
@@ -1835,7 +2050,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     images.exporting = false;
     images.limit = 100;
     images.search = '';
-    images.selected = {};
+    images.listExpanded = false;
+    images.selected = Object.fromEntries(images.items.map(item => [item.id, true]));
     images.results = {};
     images.progress = { done: 0, total: 0 };
     images.lastExport = '';
@@ -2028,6 +2244,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       state.images.selected = {};
       updateImageSelectionUI();
     });
+    document.getElementById('imageToggleListBtn').addEventListener('click', () => {
+      state.images.listExpanded = !state.images.listExpanded;
+      renderImageList();
+    });
     const imageList = document.getElementById('imageList');
     imageList.addEventListener('change', event => {
       const box = event.target.closest('[data-image-check]');
@@ -2035,6 +2255,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     });
     imageList.addEventListener('click', event => {
       if (event.target.closest('input[type="checkbox"]')) return;
+      const preview = event.target.closest('[data-image-preview]');
+      if (preview) { openImagePreview(preview.dataset.imagePreview); return; }
       const card = event.target.closest('[data-image-row]');
       if (card) setImageSelection(card.dataset.imageRow, !state.images.selected[card.dataset.imageRow]);
     });
@@ -2653,6 +2875,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
     document.getElementById('selChannel').value = state.deployment.channel;
     setSwitchState(document.getElementById('swAutoUpdate'), state.deployment.autoUpdate);
+    setSwitchState(document.getElementById('swAppAutoUpdate'), state.launcherAutoUpdate !== false);
+    if (state.launcherAutoUpdate === false && !appUpdateBusy && appRestart.hidden) {
+      appStatus.textContent = '自动更新已关闭，可随时手动检查启动器更新。';
+    }
     renderDeploymentStatus();
     renderCustomVersionUI();
   }
@@ -2933,6 +3159,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       deployment: clone(state.deployment),
       profiles: clone(state.profiles),
       activeProfile: state.activeProfile || '',
+      launcherAutoUpdate: state.launcherAutoUpdate !== false,
       audioTools: clone(state.audioTools),
       imageTools: clone(state.imageTools)
     };
@@ -3020,6 +3247,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   appPill.textContent = `v${appVersion}`;
 
   function retryAppUpdate() {
+    if (state.launcherAutoUpdate === false) return;
     retryTimer = setTimeout(() => void checkAppUpdate(true), retryDelay);
     retryDelay = Math.min(15 * 60_000, retryDelay * 2);
   }
@@ -3043,17 +3271,19 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         appRestart.hidden = false;
         if (!launching) showSnackbar(appStatus.textContent, 'checkCircle');
       } else if (!release.updateAvailable) {
-        appStatus.textContent = '已是最新版本。下次打开时自动检查。';
+        appStatus.textContent = state.launcherAutoUpdate === false ? '已是最新版本。自动更新已关闭，可随时手动检查。' : '已是最新版本。下次打开时自动检查。';
         if (!silent) showSnackbar('VStarstrap 已是最新版本', 'checkCircle');
         retryDelay = 60_000;
       } else if (!managed) {
         appStatus.textContent = `发现 v${release.latestVersion}。当前副本未登记安装，不会自动替换。`;
       } else {
-        appStatus.textContent = `v${release.latestVersion} 安装包尚未就绪，稍后自动重试。`;
+        appStatus.textContent = state.launcherAutoUpdate === false ? `v${release.latestVersion} 安装包尚未就绪，请稍后手动重试。` : `v${release.latestVersion} 安装包尚未就绪，稍后自动重试。`;
         retryAppUpdate();
       }
     } catch (error) {
-      appStatus.textContent = `启动器更新失败，稍后自动重试：${error?.message || error}`;
+      appStatus.textContent = state.launcherAutoUpdate === false
+        ? `启动器更新失败：${error?.message || error}`
+        : `启动器更新失败，稍后自动重试：${error?.message || error}`;
       if (!silent) showSnackbar(appStatus.textContent, 'alert');
       retryAppUpdate();
     } finally {
@@ -3522,6 +3752,16 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       state.deployment.autoUpdate = getSwitchState(e.target);
       markDirty(true);
     });
+    document.getElementById('swAppAutoUpdate').addEventListener('change', e => {
+      state.launcherAutoUpdate = getSwitchState(e.target);
+      if (!state.launcherAutoUpdate) {
+        clearTimeout(retryTimer);
+        if (!appUpdateBusy && appRestart.hidden) appStatus.textContent = '自动更新已关闭，可随时手动检查启动器更新。';
+      } else if (!appUpdateBusy && appRestart.hidden) {
+        void checkAppUpdate(true);
+      }
+      markDirty(true);
+    });
     document.getElementById('fetchVersionsBtn')?.addEventListener('click', () => void fetchRobloxVersions());
     document.getElementById('selVersionTarget')?.addEventListener('change', e => {
       versionTarget = e.target.value === 'studio' ? 'studio' : 'player';
@@ -3707,6 +3947,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     // About page
     bindAboutPage();
 
+    // Tools: tool cards home
+    bindToolHome();
+
     // Tools: Roblox cached audio extraction
     bindAudioTools();
 
@@ -3748,6 +3991,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     void gameFonts.render();
     renderCacheItems();
     renderProfiles();
+    renderToolsView();
     renderAudioTools();
     renderImageTools();
     updateKPIs();
@@ -3790,7 +4034,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   initRender();
   if (isTauri) {
     setAppLoading(true);
-    void tauri.bindEvents().then(() => tauri.hydrate()).then(() => { void checkAppUpdate(true); }).catch(showStartupError);
+    void tauri.bindEvents().then(() => tauri.hydrate()).then(() => {
+      if (state.launcherAutoUpdate !== false) void checkAppUpdate(true);
+    }).catch(showStartupError);
   } else {
     document.getElementById('engineAllowlistStatus').textContent = '网页预览模式。所有界面与配置逻辑均可交互体验，完整安装与启动请在 Windows 桌面版使用。';
   }

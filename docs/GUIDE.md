@@ -8,6 +8,8 @@ Windows 地区设为中国大陆时，启动器和安装向导优先从 GH Proxy
 
 版本、大小和 SHA-256 由 GitHub 直接提供，不经过 GH Proxy。允许预发布版本的客户端在 GitHub 版本接口受限时还会检查官方发布订阅源。下载或校验失败时换线路重试，校验未通过不会安装。Roblox 客户端和账号请求不走 GH Proxy。
 
+在「渠道与缓存 → 启动器更新」里可以关闭「自动更新启动器」：关闭后打开 VStarstrap 不再自动检查或下载新版本，也不会在退出时自动安装；仍可随时手动点「检查启动器更新」或「选择版本」升级、降级或重装。重新打开开关后会立刻检查一次。该开关随其他设置一起保存。
+
 ## 游戏内叠加层与布局
 
 - 进入 Roblox Player 后按 `Alt + F` 呼出菜单，按同键或 `Esc` 返回游戏；若热键被占用会自动尝试 `Alt + Shift + F`，可在「集成 → 游戏内叠加层」修改。
@@ -52,6 +54,7 @@ Windows 地区设为中国大陆时，启动器和安装向导优先从 GH Proxy
 
 ## 工具页与 Roblox 音频提取
 
+- **入口与列表**：在「工具」页首页点击「游戏音频提取」卡片进入工具（左上角「返回工具」回到卡片列表）。扫描后结果默认全选并折叠，可直接点「导出音频」导出全部；需要挑选时点「展开列表」，逐行试听（`vstaraudio` 协议，支持拖动进度）并调整勾选。
 - **扫描范围**：`%LOCALAPPDATA%\Roblox\rbx-storage`（RBXH 封装的资源缓存）与 `rbx-storage-sc`、`%TEMP%\Roblox` 下的 `http` / `http-wob` / `sounds` / `ContentProvider_*` 临时缓存，以及各 Roblox 版本目录下的 `content|ExtraContent|StudioContent\sounds` 内置音效；还可在页面里追加其他 Roblox 数据目录。
 - **识别方式**：解析 RBXH 数据包（按 `link_len`、`status`、`header_len`、`content_len` 定位负载），对无封装文件在文件头 1 MiB 内按 OggS / ID3 / MPEG 帧头 / RIFF WAVE / fLaC 魔数识别 OGG、MP3、WAV、FLAC；时长取自 Vorbis 标识头与 Ogg 末页 granule、MPEG 码率估算、WAV `fmt` 与 FLAC `STREAMINFO`。
 - **分类与导出**：识别结果可按时间（今天、昨天、近 7 天、近 30 天、更早、未知时间）或时长（30 秒内、30 秒–2 分钟、2–5 分钟、5 分钟以上、未知时长）分组查看与搜索；导出时按 `日期 / 时长` 分文件夹写入所选目录（默认 `%USERPROFILE%\Music\VStarstrap Audio`），使用内置 FFmpeg 转码为 OGG（libvorbis q5）或 MP3（libmp3lame q2）。
@@ -59,6 +62,7 @@ Windows 地区设为中国大陆时，启动器和安装向导优先从 GH Proxy
 
 ## 工具页与 Roblox 图像 / 印花提取
 
+- **入口与预览**：在「工具」页首页点击「图像与印花提取」卡片进入；扫描结果默认全选并折叠，可直接导出全部，点「展开列表」后可按组浏览，点击缩略图打开大图预览（`vstarimage` 协议），预览不会改变勾选状态。
 - **扫描范围**：`%LOCALAPPDATA%\Roblox\rbx-storage` 与 `rbx-storage-sc`、`%TEMP%\Roblox` 下的 `http` / `http-wob` / `ContentProvider_*` 临时缓存，以及页面里追加的自定义目录；不包含客户端 `Versions` 内置贴图目录，避免混入大量引擎资源。
 - **识别方式**：解析 RBXH 包定位负载后按魔数识别 PNG、WebP、JPEG、GIF、BMP，并从文件头解析宽高；KTX2 等压缩纹理与非图像负载会被跳过，zstd 等压缩负载以及无法解析尺寸的魔数命中会被过滤，避免把压缩数据误报成图片。
 - **分类与导出**：可按时间或尺寸（≤128px 小图标、129–512px 常规图、513–1024px 大图、>1024px 超大图）分组查看与搜索；导出支持原始格式、PNG、JPG，按 `日期 / 尺寸` 分文件夹写入所选目录（默认 `%USERPROFILE%\Pictures\VStarstrap Images`），PNG / JPG 使用内置 FFmpeg 转码。
