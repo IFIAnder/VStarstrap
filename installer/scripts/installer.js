@@ -298,15 +298,21 @@
     emit('downloadLatest', { latestVersion: latestUpdate.latestVersion });
   }
 
-  function startExecution() {
+  function startExecution(force = false) {
     if (state.busy || state.step > 1) return;
-    if (state.mode === 'install' && !uninstallOnly) {
+    if (!force && state.mode === 'install' && !uninstallOnly) {
       if (checkingUpdate) {
         toast('正在检查 GitHub 最新版本…');
-        updateWaiters.push(() => {
-          if (latestUpdate?.updateAvailable && latestUpdate?.installer) startLatestDownload();
-          else startExecution();
-        });
+        let settled = false;
+        const proceed = (timedOut) => {
+          if (settled) return;
+          settled = true;
+          if (!timedOut && latestUpdate?.updateAvailable && latestUpdate?.installer) startLatestDownload();
+          else startExecution(true);
+        };
+        updateWaiters.push(() => proceed(false));
+        // 网络不通时不无限等待：4 秒后直接安装当前安装包。
+        setTimeout(() => proceed(true), 4000);
         return;
       }
       if (latestUpdate?.updateAvailable && latestUpdate?.installer) {

@@ -39,7 +39,8 @@
       "nsis": {
         "template": "installer/bootstrap.nsi",
         "installerIcon": "icons/installer.ico",
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "compression": "zlib"
       }
     },
     "resources": {
