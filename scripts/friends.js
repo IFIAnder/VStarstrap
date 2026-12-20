@@ -2,6 +2,7 @@ import './release-guard.js';
 import '@m3e/web/theme';
 import '@m3e/web/button';
 import '@m3e/web/icon-button';
+import '@m3e/web/search';
 import './icons.js';
 import './monet.js';
 import { invoke } from '@tauri-apps/api/core';
@@ -15,11 +16,19 @@ hydrate();
 const desktop = Boolean(window.__TAURI_INTERNALS__);
 const win = desktop ? getCurrentWindow() : null;
 
-let snapshot = { profile: null, friends: [], pinned: [] };
+let snapshot = { profile: null, friends: [], pinned: [], updatedAt: '' };
 let joined = null;
 let menuTarget = null;
 let lastRefresh = 0;
+let refreshBusy = false;
+let searchQuery = '';
 const groupsCollapsed = new Set();
+// Game folders are collapsed by default; only the games the user opened are
+// listed here. Searching temporarily expands every matching folder.
+const expandedGames = new Set();
+// Number of colours defined for `.friend-server-group[data-server-color]` in
+// styles/friends.css; friends on the same server share one coloured bar.
+const SERVER_COLORS = 6;
 
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -160,7 +169,7 @@ function renderMe() {
   }
 }
 
-function renderGroup(prefix, friends) {
+function renderGroup(prefix, friends, searching = false) {
   const group = $(`friends${prefix}Group`);
   const list = $(`friends${prefix}List`);
   const count = $(`friends${prefix}Count`);
@@ -171,7 +180,7 @@ function renderGroup(prefix, friends) {
     return;
   }
   count.textContent = `（${friends.length}）`;
-  const collapsed = groupsCollapsed.has(prefix);
+  const collapsed = groupsCollapsed.has(prefix) && !searching;
   list.innerHTML = collapsed ? '' : friends.map(cardHTML).join('');
   list.hidden = collapsed;
   const toggle = group.querySelector('.friends-group-toggle');
@@ -182,41 +191,165 @@ function renderGroup(prefix, friends) {
   if (!collapsed) hydrate(list);
 }
 
-function renderEmpty(friends) {
+function gameKey(friend) {
+  return friend.universeId ? `u${Number(friend.universeId)}` : `name:${friend.gameName || '正在游玩游戏'}`;
+}
+
+function gameTitle(friend) {
+  return friend.gameName || '正在游玩游戏';
+}
+
+function gameFolderIcon(friends) {
+  const icon = friends.map(friend => friend.gameIcon).find(Boolean);
+  if (icon) return `<img class="friend-game-folder-icon" src="${escapeHTML(icon)}" alt="" loading="lazy" data-friend-game-icon />`;
+  return '<span class="friend-game-folder-icon friend-game-icon-fallback" aria-hidden="true"><span class="ico sm" data-ico="gamepad"></span></span>';
+}
+
+/// Cards of one game: friends known to be on the same server instance are
+/// gathered together behind one shared vertical colour bar.
+function serverGroupsHTML(friends) {
+  const sorted = [...friends].sort((a, b) => {
+    const ja = String(a.gameId || '');
+    const jb = String(b.gameId || '');
+    if (ja !== jb) {
+      if (!ja) return 1;
+      if (!jb) return -1;
+      return ja.localeCompare(jb);
+    }
+    return String(a.displayName || a.name || '').localeCompare(String(b.displayName || b.name || ''), 'zh-CN');
+  });
+  let html = '';
+  let color = 0;
+  let index = 0;
+  while (index < sorted.length) {
+    const job = String(sorted[index].gameId || '');
+    let end = index + 1;
+    while (job && end < sorted.length && String(sorted[end].gameId || '') === job) end += 1;
+    const run = sorted.slice(index, end);
+    if (job && run.length >= 2) {
+      html += `<div class="friend-server-group" data-server-color="${color % SERVER_COLORS}" title="这些好友正在同一个服务器中游玩">${run.map(cardHTML).join('')}</div>`;
+      color += 1;
+    } else {
+      html += run.map(cardHTML).join('');
+    }
+    index = end;
+  }
+  return html;
+}
+
+/// Friends playing one game: two or more of them are folded under the game as
+/// a collapsible folder, a single friend is shown as a normal card.
+function playingHTML(friends, searching) {
+  const byGame = new Map();
+  for (const friend of friends) {
+    const key = gameKey(friend);
+    if (!byGame.has(key)) byGame.set(key, []);
+    byGame.get(key).push(friend);
+  }
+  const folders = [...byGame.entries()].sort((a, b) => {
+    if (b[1].length !== a[1].length) return b[1].length - a[1].length;
+    return gameTitle(a[1][0]).localeCompare(gameTitle(b[1][0]), 'zh-CN');
+  });
+  return folders.map(([key, list]) => {
+    if (list.length < 2) return cardHTML(list[0]);
+    const expanded = searching || expandedGames.has(key);
+    const title = escapeHTML(gameTitle(list[0]));
+    return `
+      <div class="friend-game-group${expanded ? ' is-expanded' : ''}" data-game-key="${escapeHTML(key)}">
+        <button type="button" class="friend-game-head" data-game-toggle="${escapeHTML(key)}" aria-expanded="${expanded ? 'true' : 'false'}" title="${title} · ${list.length} 位好友正在游玩">
+          <span class="ico sm friend-game-chevron" aria-hidden="true">${svg('chevronDown')}</span>
+          ${gameFolderIcon(list)}
+          <span class="friend-game-name">${title}</span>
+          <span class="friend-game-count">${list.length} 位好友</span>
+        </button>
+        ${expanded ? `<div class="friend-game-body">${serverGroupsHTML(list)}</div>` : ''}
+      </div>`;
+  }).join('');
+}
+
+function renderPlayingGroup(friends, searching = false) {
+  const group = $('friendsPlayingGroup');
+  const list = $('friendsPlayingList');
+  const count = $('friendsPlayingCount');
+  const toggle = group.querySelector('.friends-group-toggle');
+  const visible = friends.length > 0;
+  group.hidden = !visible;
+  if (!visible) {
+    list.innerHTML = '';
+    return;
+  }
+  count.textContent = `（${friends.length}）`;
+  const collapsed = groupsCollapsed.has('Playing') && !searching;
+  list.innerHTML = collapsed ? '' : playingHTML(friends, searching);
+  list.hidden = collapsed;
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    toggle.innerHTML = `<span class="ico sm">${svg(collapsed ? 'plus' : 'minus')}</span>`;
+  }
+  if (!collapsed) hydrate(list);
+}
+
+function matchesSearch(friend, query) {
+  if (!query) return true;
+  return [friend.displayName, friend.name, friend.gameName]
+    .some(value => String(value || '').toLowerCase().includes(query));
+}
+
+function renderEmpty(friends, matches = friends, searching = false) {
   const empty = $('friendsEmpty');
-  if (friends.length) {
+  if (matches.length) {
     empty.hidden = true;
     empty.innerHTML = '';
     return;
   }
   empty.hidden = false;
   const loggedIn = Boolean(snapshot.profile);
-  empty.innerHTML = loggedIn
-    ? '<strong>还没有好友</strong>在 Roblox 中添加好友后，这里会显示他们的在线状态与正在玩的游戏。'
-    : '<strong>尚未登录 Roblox 账号</strong>请先在 VStarstrap 主窗口右上角登录 Roblox 账号，好友列表会读取该账号的好友。';
+  if (!loggedIn) {
+    empty.innerHTML = '<strong>尚未登录 Roblox 账号</strong>请先在 VStarstrap 主窗口右上角登录 Roblox 账号，好友列表会读取该账号的好友。';
+  } else if (searching) {
+    empty.innerHTML = '<strong>没有匹配的好友</strong>试试其他昵称、用户名或游戏名，或清空搜索查看全部好友。';
+  } else {
+    empty.innerHTML = '<strong>还没有好友</strong>在 Roblox 中添加好友后，这里会显示他们的在线状态与正在玩的游戏。';
+  }
+}
+
+function updatedAtText() {
+  const time = Date.parse(snapshot.updatedAt || '');
+  if (Number.isNaN(time)) return '';
+  const date = new Date(time);
+  const now = new Date();
+  const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+  const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  return sameDay ? clock : `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${clock}`;
 }
 
 function render() {
   renderMe();
   const friends = Array.isArray(snapshot.friends) ? snapshot.friends : [];
+  const query = searchQuery.trim().toLowerCase();
+  const searching = Boolean(query);
+  const matches = friends.filter(friend => matchesSearch(friend, query));
   const pinnedIds = new Set((snapshot.pinned || []).map(Number));
-  const pinned = sortFriends(friends.filter(friend => pinnedIds.has(Number(friend.userId))));
-  const rest = friends.filter(friend => !pinnedIds.has(Number(friend.userId)));
+  const pinned = sortFriends(matches.filter(friend => pinnedIds.has(Number(friend.userId))));
+  const rest = matches.filter(friend => !pinnedIds.has(Number(friend.userId)));
   const playing = sortFriends(rest.filter(friend => Number(friend.presenceType) === 2));
   const online = sortFriends(rest.filter(friend => [1, 3].includes(Number(friend.presenceType))));
   const offline = sortFriends(rest.filter(friend => !Number(friend.presenceType)));
-  renderGroup('Pinned', pinned);
-  renderGroup('Playing', playing);
-  renderGroup('Online', online);
-  renderGroup('Offline', offline);
-  renderEmpty(friends);
+  renderGroup('Pinned', pinned, searching);
+  renderPlayingGroup(playing, searching);
+  renderGroup('Online', online, searching);
+  renderGroup('Offline', offline, searching);
+  renderEmpty(friends, matches, searching);
   const pinnedCount = pinned.length;
+  const updated = updatedAtText();
   $('friendsCountHint').textContent = friends.length
-    ? `共 ${friends.length} 位${pinnedCount ? ` · 置顶 ${pinnedCount} 位` : ''}`
+    ? (searching
+        ? `找到 ${matches.length} 位 · 共 ${friends.length} 位`
+        : `共 ${friends.length} 位${pinnedCount ? ` · 置顶 ${pinnedCount} 位` : ''}${updated ? ` · 更新于 ${updated}` : ''}`)
     : '';
 }
 
-async function refresh(silent = false) {
+async function refresh(silent = false, force = false) {
   const now = Date.now();
   if (silent && now - lastRefresh < 1200) return;
   lastRefresh = now;
@@ -225,15 +358,23 @@ async function refresh(silent = false) {
     note('网页预览模式无法读取 Roblox 好友列表，请在 VStarstrap 桌面版中使用。');
     return;
   }
-  if (!silent) $('friendsLoading').hidden = false;
+  if (refreshBusy) return;
+  refreshBusy = true;
+  if (!silent) {
+    $('friendsLoading').hidden = false;
+    if (force) note('正在刷新好友列表…');
+  }
   try {
-    const data = await invoke('friends_snapshot');
+    // Without `refresh` the backend answers from its on-disk cache instantly;
+    // only the refresh button asks for a new round of Roblox requests.
+    const data = await invoke('friends_snapshot', { refresh: force === true });
     snapshot = {
       profile: data?.profile || null,
       friends: Array.isArray(data?.friends) ? data.friends : [],
-      pinned: Array.isArray(data?.pinned) ? data.pinned.map(Number) : []
+      pinned: Array.isArray(data?.pinned) ? data.pinned.map(Number) : [],
+      updatedAt: data?.updatedAt || ''
     };
-    if (!silent) note('');
+    if (!silent) note(force ? `好友列表已更新 · ${updatedAtText() || '刚刚'}` : '');
     render();
   } catch (error) {
     const message = String(error?.message || error || '');
@@ -247,6 +388,7 @@ async function refresh(silent = false) {
       note(`读取好友列表失败：${message}`, 'error');
     }
   } finally {
+    refreshBusy = false;
     $('friendsLoading').hidden = true;
   }
 }
@@ -320,7 +462,17 @@ function friendFor(element) {
 }
 
 function bind() {
-  $('friendsRefreshBtn').addEventListener('click', () => { void refresh(); });
+  $('friendsRefreshBtn').addEventListener('click', () => { void refresh(false, true); });
+  const searchInput = $('friendsSearchInput');
+  searchInput?.addEventListener('input', event => {
+    searchQuery = event.target.value || '';
+    render();
+  });
+  $('friendsSearchBar')?.addEventListener('clear', () => {
+    searchQuery = '';
+    if (searchInput) searchInput.value = '';
+    render();
+  });
   const meAvatar = $('friendsAvatar');
   meAvatar?.addEventListener('error', () => {
     meAvatar.hidden = true;
@@ -338,6 +490,14 @@ function bind() {
       const key = toggle.dataset.friendsCollapse;
       if (groupsCollapsed.has(key)) groupsCollapsed.delete(key);
       else groupsCollapsed.add(key);
+      render();
+      return;
+    }
+    const gameToggle = event.target.closest?.('[data-game-toggle]');
+    if (gameToggle) {
+      const key = gameToggle.dataset.gameToggle;
+      if (expandedGames.has(key)) expandedGames.delete(key);
+      else expandedGames.add(key);
       render();
       return;
     }

@@ -39,7 +39,7 @@ pub(crate) struct StoredAccount {
     pub display_name: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountProfile {
     pub user_id: u64,
@@ -73,7 +73,7 @@ pub struct LoginPoll {
     pub message: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FriendCard {
     pub user_id: u64,
@@ -148,11 +148,61 @@ fn save_account(app: &AppHandle, account: &StoredAccount) -> Result<(), String> 
 }
 
 fn forget_account(app: &AppHandle) -> Result<(), String> {
+    remove_friends_cache(app);
     let path = account_path(app)?;
     match fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(io_error(e)),
+    }
+}
+
+fn friends_cache_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("friends-cache.json"))
+}
+
+fn remove_friends_cache(app: &AppHandle) {
+    if let Ok(path) = friends_cache_path(app) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+/// Cached snapshot on disk so that opening the friends window is instant; it is
+/// only replaced when the user explicitly refreshes (or on the first fetch).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredFriendsCache {
+    user_id: u64,
+    profile: AccountProfile,
+    friends: Vec<FriendCard>,
+    updated_at: String,
+}
+
+fn load_friends_cache(app: &AppHandle, account: &StoredAccount) -> Option<FriendsSnapshot> {
+    let path = friends_cache_path(app).ok()?;
+    let raw = fs::read_to_string(path).ok()?;
+    let cache: StoredFriendsCache = serde_json::from_str(&raw).ok()?;
+    if cache.user_id != account.user_id {
+        return None;
+    }
+    Some(FriendsSnapshot {
+        profile: cache.profile,
+        friends: cache.friends,
+        pinned: pinned_friends(app),
+        updated_at: cache.updated_at,
+    })
+}
+
+fn save_friends_cache(app: &AppHandle, snapshot: &FriendsSnapshot) {
+    let Ok(path) = friends_cache_path(app) else { return };
+    let cache = StoredFriendsCache {
+        user_id: snapshot.profile.user_id,
+        profile: snapshot.profile.clone(),
+        friends: snapshot.friends.clone(),
+        updated_at: snapshot.updated_at.clone(),
+    };
+    if let Ok(text) = serde_json::to_string(&cache) {
+        let _ = write_text_atomic(&path, &format!("{text}\n"));
     }
 }
 
@@ -742,8 +792,13 @@ fn encode_query(value: &str) -> String {
     out
 }
 
-pub(crate) fn friends_snapshot(app: &AppHandle) -> Result<FriendsSnapshot, String> {
+pub(crate) fn friends_snapshot(app: &AppHandle, refresh: bool) -> Result<FriendsSnapshot, String> {
     let account = load_account(app).ok_or_else(|| "请先登录 Roblox 账号".to_string())?;
+    if !refresh {
+        if let Some(cached) = load_friends_cache(app, &account) {
+            return Ok(cached);
+        }
+    }
     let client = client()?;
     let cookie = account.cookie.as_str();
     let ids = match friend_ids(&client, cookie, account.user_id) {
@@ -814,12 +869,14 @@ pub(crate) fn friends_snapshot(app: &AppHandle) -> Result<FriendsSnapshot, Strin
             }
         })
         .collect();
-    Ok(FriendsSnapshot {
+    let snapshot = FriendsSnapshot {
         profile: profile_for(&client, &account),
         friends: cards,
         pinned,
         updated_at: Utc::now().to_rfc3339(),
-    })
+    };
+    save_friends_cache(app, &snapshot);
+    Ok(snapshot)
 }
 
 pub(crate) fn set_friend_pinned(app: &AppHandle, user_id: u64, pinned: bool) -> Result<Vec<u64>, String> {
@@ -864,6 +921,18 @@ pub(crate) fn friend_join(app: &AppHandle, user_id: u64) -> Result<(), String> {
     let inner = app.clone();
     let state = app.state::<RuntimeState>();
     lock(&state.launch).begin()?;
+    // The launch window lives inside the main window and only appears once the
+    // main webview hears about the launch; bring it to the front and tell it
+    // that a friend join is starting so it can open the launch window.
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let _ = app.emit(
+        "vstarstrap:launch-requested",
+        json!({"mode": "player", "friend": true}),
+    );
     let result = crate::start_launch(
         inner,
         LaunchRequest {

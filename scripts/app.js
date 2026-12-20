@@ -295,6 +295,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         showSnackbar(payload.text || '已完成', payload.icon || 'checkCircle');
       });
       await listen('vstarstrap:launch-result', event => finishLaunch(event.payload || {}));
+      await listen('vstarstrap:launch-requested', event => handleExternalLaunch(event.payload || {}));
       await listen('vstarstrap:update-result', event => finishPlayerUpdate(event.payload, true));
       await listen('vstarstrap:update-error', event => finishPlayerUpdate(event.payload, false));
       await listen('vstarstrap:allowlist-updated', event => {
@@ -3656,6 +3657,30 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     next();
     await opening;
     if (launching) demoTimer = setInterval(next, 1600);
+  }
+
+  // A launch started outside this window (for example joining a friend from
+  // the friends window) still has to open the launch window here. The backend
+  // brings this window to the front and emits `launch-requested` right before
+  // it starts launching; `launch-result` then finishes the window as usual.
+  async function handleExternalLaunch(payload = {}) {
+    if (launching || splash.active || state.desktopReady === false) return;
+    const mode = payload.mode === 'studio' ? 'studio' : 'player';
+    const friend = payload.friend === true;
+    setLaunching(true);
+    const opening = splash.begin(mode);
+    splash.progress({
+      pct: 2,
+      title: '正在准备启动',
+      sub: friend ? '正在加入好友所在的服务器' : '正在检查本地客户端与启动设置',
+      logLine: `[VStarstrap] launch ${mode} · ${state.deployment.channel}${friend ? ' · 好友加入' : ''}`
+    });
+    await opening;
+    if (cancelRequested) {
+      void runOperation('stopLaunch');
+      return finishLaunch({ mode, error: '启动流程已取消' });
+    }
+    launchReady = true;
   }
 
   async function triggerLaunch(mode = 'player', extra = {}) {

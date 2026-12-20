@@ -414,3 +414,94 @@
 }
 .friends-menu button:hover, .friends-menu button:focus-visible { background: var(--sys-surface-container-highest); outline: none; }
 .friends-menu button[hidden] { display: none; }
+
+/* Search */
+.friends-search-row { flex: none; }
+.friends-search-bar { width: 100%; }
+
+/* Game folders inside "游戏中": two or more friends playing the same game are
+   folded under the game name and expand into the friend cards on demand. */
+.friend-game-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 9px;
+}
+.friend-game-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: none;
+  border-radius: 9px;
+  padding: 5px 8px;
+  background: transparent;
+  color: var(--sys-on-surface-variant);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s;
+}
+.friend-game-head:hover, .friend-game-head:focus-visible {
+  background: var(--sys-surface-container-high);
+  color: var(--sys-on-surface);
+  outline: none;
+}
+.friend-game-chevron { flex: none; transition: transform 0.16s; }
+.friend-game-group:not(.is-expanded) .friend-game-chevron { transform: rotate(-90deg); }
+.friend-game-folder-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--sys-surface-container-highest);
+}
+.friend-game-icon-fallback { display: grid; place-items: center; color: var(--sys-on-surface-variant); }
+.friend-game-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friend-game-count {
+  flex: none;
+  margin-left: auto;
+  padding-left: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--sys-outline);
+}
+.friend-game-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+/* Friends confirmed to be on the same server share one coloured vertical bar. */
+.friend-server-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 9px;
+}
+.friend-server-group::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--friend-server-color, var(--sys-primary));
+}
+.friend-server-group[data-server-color="0"] { --friend-server-color: #a78bfa; }
+.friend-server-group[data-server-color="1"] { --friend-server-color: #34d3b0; }
+.friend-server-group[data-server-color="2"] { --friend-server-color: #ffb454; }
+.friend-server-group[data-server-color="3"] { --friend-server-color: #ff86a8; }
+.friend-server-group[data-server-color="4"] { --friend-server-color: #62b6ff; }
+.friend-server-group[data-server-color="5"] { --friend-server-color: #b7d94a; }

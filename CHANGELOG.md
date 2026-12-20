@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.2-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.4.1-alpha...v0.4.2-alpha) (2026-12-20)
+
+
+### 新功能
+
+* **friends:** 好友窗口新增搜索：可按显示名、用户名或正在玩的游戏过滤，搜索时自动展开匹配的游戏分组，无匹配时给出提示
+* **friends:** 「游戏中」分组按游戏折叠：同一款游戏有两位及以上好友时以游戏名为折叠标签（默认折叠，点击展开）；确认在同一服务器游玩的好友会排在一起并加上同色竖线
+* **friends:** 好友列表使用本地缓存（`friends-cache.json`）：打开窗口即可立即显示上次结果，只有点击刷新按钮才重新向 Roblox 拉取并更新缓存
+* **launch:** 从好友窗口点击「加入」时主窗口会切入启动窗口并显示加入进度，不再静默启动
+
 ## [0.4.1-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.4.0-alpha...v0.4.1-alpha) (2026-12-20)
 
 

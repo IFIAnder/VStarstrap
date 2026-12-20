@@ -1071,8 +1071,9 @@ async fn account_logout(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn friends_snapshot(app: AppHandle) -> Result<account::FriendsSnapshot, String> {
-    tauri::async_runtime::spawn_blocking(move || account::friends_snapshot(&app)).await.map_err(|e| e.to_string())?
+async fn friends_snapshot(app: AppHandle, refresh: Option<bool>) -> Result<account::FriendsSnapshot, String> {
+    let refresh = refresh.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || account::friends_snapshot(&app, refresh)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

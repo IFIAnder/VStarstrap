@@ -45,6 +45,13 @@
         </m3e-icon-button>
       </div>
 
+      <div class="friends-search-row">
+        <m3e-search-bar class="friends-search-bar" id="friendsSearchBar" clearable clear-label="清空搜索">
+          <span class="ico sm" slot="leading" data-ico="search"></span>
+          <input slot="input" id="friendsSearchInput" type="text" placeholder="搜索好友、用户名或游戏…" aria-label="搜索好友" autocomplete="off" />
+        </m3e-search-bar>
+      </div>
+
       <div class="friends-note" id="friendsNote" role="status" aria-live="polite" hidden></div>
 
       <div class="friends-scroll" id="friendsScroll">
