@@ -78,6 +78,11 @@ Tauri 打包结束后会把 `target/release/vstarstrap.exe` 恢复为未签名�
 
 若需要让所有用户无需手动信任即显示发布者，需要由公共证书颁发机构（CA）签发的代码签名证书。
 
+## 常见问题
+
+- **双击安装包后窗口闪现随即退出**：安装程序的界面向导基于 WebView2。如果安装包或程序位于受限目录（例如带有低完整性标签的工作区、只读位置或压缩包预览），WebView2 在普通权限下会初始化失败，表现为窗口闪一下便退出。把安装包移到桌面、下载文件夹等普通位置后再运行即可；右键“以管理员身份运行”也能绕过该限制。程序在 WebView2 启动失败时会弹出带原因说明的对话框，而不是静默退出。
+- **出现“未知发布者”提示**：见上一节“代码签名”。在你的电脑上导入 [`certs/ander-tech-codesign.cer`](certs/ander-tech-codesign.cer) 后，发布者会显示为 `Ander. Tech`。
+
 ## 来源与致谢
 
 本项目基于 [Flowstrap](https://github.com/Flowstrap/Flowstrap) 修改而来（修改版，非官方），更名为 VStarstrap，并调整了默认配色、补充了场景档案、命令面板与 FastFlags 诊断等扩展功能。原始项目版权归 Flowstrap 贡献者所有。

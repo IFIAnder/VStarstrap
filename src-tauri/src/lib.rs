@@ -623,7 +623,41 @@ fn restart_for_update(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Turn a silent "Failed to setup app" panic (WebView2 refused to start) into a
+/// readable dialog, so a double-clicked build never just flashes away.
+#[cfg(windows)]
+fn install_panic_dialog() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let text = info.to_string();
+        if text.contains("Failed to setup app") || text.to_lowercase().contains("webview") {
+            use windows::core::HSTRING;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+            let message = format!(
+                "无法显示 VStarstrap 的界面（WebView2 启动失败）。\n\n\
+                 请检查以下可能原因：\n\
+                 · 尚未安装 Microsoft Edge WebView2 运行时：安装后重试；\n\
+                 · 程序或安装包位于受限目录（受管控的工作区、只读位置等）：\n\
+                   请把它移到桌面或下载文件夹等普通目录后再运行；\n\
+                 · 也可以尝试右键“以管理员身份运行”。\n\n\
+                 技术信息：{text}"
+            );
+            unsafe {
+                MessageBoxW(
+                    std::ptr::null_mut(),
+                    HSTRING::from(message).as_ptr(),
+                    HSTRING::from("VStarstrap").as_ptr(),
+                    MB_ICONERROR,
+                );
+            }
+        }
+        previous(info);
+    }));
+}
+
 pub fn run() {
+    #[cfg(windows)]
+    install_panic_dialog();
     #[cfg(not(debug_assertions))]
     {
         std::env::remove_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS");
