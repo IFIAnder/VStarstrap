@@ -187,6 +187,16 @@ impl Recorder {
             session.gate.paused = Some(w.player);
         }
     }
+    /// Release the worker while the player window is minimized, without
+    /// clearing an explicit pause. The next activation starts a fresh WGC
+    /// session instead of resuming one that outlived a minimize.
+    pub fn suspend(&self) {
+        let mut session = lock(&self.session);
+        session.gate.attempted = None;
+        if let Some(w) = &session.worker {
+            w.stop();
+        }
+    }
     pub fn shutdown(&self) {
         let worker = lock(&self.session).worker.take();
         if let Some(w) = worker {

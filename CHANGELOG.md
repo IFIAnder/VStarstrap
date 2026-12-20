@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.3-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.4.2-alpha...v0.4.3-alpha) (2026-12-21)
+
+
+### 新功能
+
+* **overlay:** 集成页「游戏内叠加层」与「状态胶囊」新增本次运行临时停用开关：勾选后直到下一次启动前保持关闭，不会写入已保存配置
+
+
+### 修复
+
+* **overlay:** 缓解从 VStarstrap 启动的 Roblox 在最小化后恢复时全屏白屏的问题：窗口最小化期间暂停窗口采集并隐藏状态胶囊，恢复后延迟约 0.7 秒再重新挂接采集
+* **account:** 修复开启「仅在游戏内提示」后桌面好友通知仍会弹出的问题：游戏不在前台或叠加层不可用时不再回落为桌面通知，通知开关改动立即生效
+* **notice:** 桌面好友通知增加超时自动隐藏，通知页计时被节流或未回报时也会在数秒后收起
+
 ## [0.4.2-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.4.1-alpha...v0.4.2-alpha) (2026-12-20)
 
 

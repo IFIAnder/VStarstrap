@@ -4,14 +4,22 @@
 use super::*;
 use std::collections::VecDeque;
 use std::sync::atomic::AtomicBool;
+use std::time::Instant;
 
 const LABEL: &str = "notice";
 const WIDTH: f64 = 372.0;
 const HEIGHT: f64 = 112.0;
 const MAX_QUEUE: usize = 12;
+// The page normally reports done after its own dwell (about 5.5s). These
+// fallbacks hide the toast even if the page's timers are throttled because
+// its window sat hidden for a long time, or the page failed to report back.
+const MAX_SHOW: Duration = Duration::from_millis(9000);
+const WATCHDOG_TICK: Duration = Duration::from_millis(250);
 
 static READY: AtomicBool = AtomicBool::new(false);
 static SHOWING: AtomicBool = AtomicBool::new(false);
+static WATCHDOG: AtomicBool = AtomicBool::new(false);
+static SHOWN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static QUEUE: Mutex<VecDeque<Value>> = Mutex::new(VecDeque::new());
 
 pub(crate) fn build(app: &AppHandle) -> Result<(), String> {
@@ -69,8 +77,10 @@ fn pump(app: &AppHandle) {
     };
     place(&window);
     let _ = window.show();
+    *lock(&SHOWN_AT) = Some(Instant::now());
     if window.emit("vstarstrap:notice", payload).is_err() {
         SHOWING.store(false, Ordering::Release);
+        *lock(&SHOWN_AT) = None;
     }
 }
 
@@ -94,12 +104,23 @@ fn place(window: &tauri::WebviewWindow) {
 /// Called by the notification page once it is listening for payloads.
 pub(crate) fn ready(app: &AppHandle) -> Result<(), String> {
     READY.store(true, Ordering::Release);
+    if !WATCHDOG.swap(true, Ordering::AcqRel) {
+        let owner = app.clone();
+        thread::spawn(move || loop {
+            thread::sleep(WATCHDOG_TICK);
+            let stale = lock(&SHOWN_AT).is_some_and(|at| at.elapsed() >= MAX_SHOW);
+            if stale {
+                let _ = done(&owner);
+            }
+        });
+    }
     pump(app);
     Ok(())
 }
 
 /// Called by the notification page after it finished its dwell animation.
 pub(crate) fn done(app: &AppHandle) -> Result<(), String> {
+    *lock(&SHOWN_AT) = None;
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.hide();
     }

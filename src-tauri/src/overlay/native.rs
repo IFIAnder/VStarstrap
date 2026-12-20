@@ -31,6 +31,9 @@ const FOREGROUND: u32 = UPDATE + 3;
 const GAME_WINDOW: u32 = UPDATE + 4;
 const MENU: i32 = 1;
 const SAVE: i32 = 2;
+// After a minimized player is restored, wait for the game to rebuild its
+// presentation surface before any overlay attaches again.
+const RESTORE_GRACE_MS: u32 = 700;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Player {
@@ -90,6 +93,11 @@ impl Player {
             || app
                 .get_webview_window("overlay")
                 .is_some_and(|w| w.hwnd().is_ok_and(|h| h.0 == fg))
+    }
+    /// A minimized window is still "valid" for the foreground pump, but it
+    /// produces no capture frames and must not hold an overlay session.
+    pub fn minimized(self) -> bool {
+        unsafe { IsIconic(self.window()) != 0 }
     }
     pub fn rect(self) -> Option<RECT> {
         let mut r = RECT::default();
@@ -386,6 +394,8 @@ pub(super) fn start(app: AppHandle) {
         }
         state.thread.store(GetCurrentThreadId(), Ordering::Release);
         let mut settle = 0;
+        let mut restoring = 0;
+        let mut was_minimized = false;
         let mut keys = Keys::default();
         let mut target = None;
         let mut hooks = Vec::new();
@@ -398,9 +408,14 @@ pub(super) fn start(app: AppHandle) {
                     KillTimer(null_mut(), settle);
                     settle = 0;
                 }
+                WM_TIMER if restoring != 0 && msg.wParam == restoring => {
+                    KillTimer(null_mut(), restoring);
+                    restoring = 0;
+                }
                 WM_TIMER if island.timer(msg.wParam) => island.timeout(&app),
                 WM_TIMER if hud.timer(msg.wParam) => {
-                    hud.update(&app, target.filter(|_| !drawer.active()));
+                    let settled = restoring == 0 && !target.is_some_and(|p: Player| p.minimized());
+                    hud.update(&app, target.filter(|_| !drawer.active() && settled));
                     continue;
                 }
                 GAME_WINDOW if !target.is_some_and(|p: Player| p.hwnd == msg.wParam) => continue,
@@ -449,6 +464,11 @@ pub(super) fn start(app: AppHandle) {
                 drawer.discard(&app);
                 state.capture.stop();
                 hooks.clear();
+                was_minimized = false;
+                if restoring != 0 {
+                    KillTimer(null_mut(), restoring);
+                    restoring = 0;
+                }
                 target = game;
                 {
                     let mut current = lock(&state.target);
@@ -461,7 +481,24 @@ pub(super) fn start(app: AppHandle) {
                 }
                 let _ = app.emit_to("overlay", "vstarstrap:overlay-update", ());
             }
-            let eligible = prefs.enabled && target.is_some() && (game.is_some() || in_menu);
+            // A minimized player window renders nothing for WGC. Release the
+            // capture session, HUD and menu while it is minimized, and let a
+            // restored window settle before attaching again: an overlay
+            // session that spans minimize/restore can leave a Vulkan game
+            // white after it is restored.
+            let minimized = target.is_some_and(|p: Player| p.minimized());
+            if minimized {
+                was_minimized = true;
+                state.capture.suspend();
+            } else if was_minimized {
+                was_minimized = false;
+                if restoring == 0 {
+                    restoring = SetTimer(null_mut(), 0, RESTORE_GRACE_MS, None);
+                }
+            }
+            let settling = minimized || restoring != 0;
+            let eligible =
+                prefs.enabled && target.is_some() && !settling && (game.is_some() || in_menu);
             // Never reserve a shortcut for a merely pending game activation.
             let bind =
                 eligible && (fg == live || in_menu && target.is_some_and(|p| p.window() == live));

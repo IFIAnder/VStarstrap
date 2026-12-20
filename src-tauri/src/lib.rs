@@ -365,6 +365,7 @@ fn save_config(app: AppHandle, config: Value) -> Result<(),String> {
     config["updatedAt"]=json!(Utc::now().to_rfc3339());
     write_config(&app,&config)?;
     activity::configure(&app,&config);
+    account::sync_notify_prefs(&app);
     Ok(())
 }
 
@@ -1148,6 +1149,14 @@ fn preview_friend_notification(app: AppHandle) -> Result<(), String> {
     account::preview_notification(&app)
 }
 
+/// Applies the online-notification switches without waiting for a settings
+/// save, so toggling them takes effect within one watcher poll.
+#[tauri::command]
+fn apply_friend_notify(notify: bool, game_only: bool, in_game_only: bool) -> Result<(), String> {
+    account::set_notify_prefs(notify, game_only, in_game_only);
+    Ok(())
+}
+
 #[tauri::command]
 fn notice_ready(app: AppHandle) -> Result<(), String> {
     notice::ready(&app)
@@ -1387,6 +1396,7 @@ pub fn run() {
             open_friends_window,
             apply_tray,
             preview_friend_notification,
+            apply_friend_notify,
             notice_ready,
             notice_done,
             validate_fast_flags

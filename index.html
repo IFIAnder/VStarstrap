@@ -341,6 +341,14 @@
                   </div>
                   <div class="m3e-list-item">
                     <div class="item-copy">
+                      <div class="item-title" id="overlayTempLabel">本次运行临时停用叠加层</div>
+                      <div class="item-desc" id="overlayTempHelp">立即停用叠加层、菜单快捷键与自动回放，直到下次启动 VStarstrap。不写入配置，重启后自动恢复。</div>
+                      <div class="item-desc is-warning" id="overlayTempNote" role="status" hidden>已临时停用叠加层，下次启动 VStarstrap 自动恢复。</div>
+                    </div>
+                    <m3e-switch id="swOverlayTemp" aria-labelledby="overlayTempLabel" aria-describedby="overlayTempHelp overlayTempNote" icons="selected"></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
                       <div class="item-title" id="menuKeyLabel">菜单快捷键</div>
                       <div class="item-desc">点击右侧改键，Esc 取消。默认键被占用时暂用 Alt + Shift + F。</div>
                       <div class="item-desc" id="hotkeyStatus" role="status"></div>
@@ -399,6 +407,14 @@
                       <div class="item-desc">只在游戏前台显示。采集显示器时始终保留提示。</div>
                     </div>
                     <m3e-switch id="swOverlayHud" icons="selected" aria-labelledby="hudSwitchLabel"></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title" id="hudTempLabel">本次运行临时停用状态胶囊</div>
+                      <div class="item-desc" id="hudTempHelp">立即隐藏状态胶囊，直到下次启动 VStarstrap。不写入配置，重启后自动恢复。</div>
+                      <div class="item-desc is-warning" id="hudTempNote" role="status" hidden>已临时停用状态胶囊，下次启动 VStarstrap 自动恢复。</div>
+                    </div>
+                    <m3e-switch id="swHudTemp" aria-labelledby="hudTempLabel" aria-describedby="hudTempHelp hudTempNote" icons="selected"></m3e-switch>
                   </div>
                   <div class="m3e-list-item hud-options" role="group" aria-label="胶囊显示项" aria-describedby="hudHelp">
                     <div class="hud-checks">

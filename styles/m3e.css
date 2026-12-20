@@ -643,6 +643,7 @@ m3e-theme {
 }
 .item-desc.is-error { color: var(--sys-error); }
 .item-desc.is-ok { color: var(--sys-primary); }
+.item-desc.is-warning { color: var(--sys-tertiary); font-weight: 600; }
 .status-banner {
   background: var(--sys-surface-container-low);
   padding: 12px 16px;

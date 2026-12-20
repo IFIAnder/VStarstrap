@@ -84,6 +84,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     },
     contrast: 'standard',
     overlay: overlayDefaults,
+    overlayTempDisabled: false,
+    hudTempDisabled: false,
     integrations: {
       activityTracking: false,
       serverLocation: false,
@@ -568,6 +570,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     };
     next.images = clone(DEFAULT_STATE.images);
     next.toolsView = 'home';
+    // Temporary overlay disables only last for the current run: never restore
+    // them from saved config, and never export them in getConfig().
+    next.overlayTempDisabled = false;
+    next.hudTempDisabled = false;
     next.launcherAutoUpdate = config?.launcherAutoUpdate !== false;
     next.trayIcon = config?.trayIcon !== false;
     next.friendsNotify = config?.friendsNotify !== false;
@@ -4397,17 +4403,28 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       showSnackbar(state.trayIcon ? '已启用系统托盘图标，关闭主窗口时将最小化到托盘' : '已关闭系统托盘图标，关闭主窗口时将直接退出');
       markDirty(true);
     });
+    const pushFriendNotify = () => {
+      if (!isTauri) return;
+      void tauri.call('apply_friend_notify', {
+        notify: state.friendsNotify !== false,
+        gameOnly: state.friendsNotifyGameOnly === true,
+        inGameOnly: state.friendsNotifyInGameOnly === true
+      }).catch(error => showSnackbar(`无法应用好友通知设置：${error}`, 'alert'));
+    };
     document.getElementById('swFriendNotify')?.addEventListener('change', e => {
       state.friendsNotify = getSwitchState(e.target);
       syncFriendNotifyControls();
+      pushFriendNotify();
       markDirty(true);
     });
     document.getElementById('swFriendNotifyGameOnly')?.addEventListener('change', e => {
       state.friendsNotifyGameOnly = getSwitchState(e.target);
+      pushFriendNotify();
       markDirty(true);
     });
     document.getElementById('swFriendNotifyInGameOnly')?.addEventListener('change', e => {
       state.friendsNotifyInGameOnly = getSwitchState(e.target);
+      pushFriendNotify();
       markDirty(true);
     });
     document.getElementById('previewFriendNotifyBtn')?.addEventListener('click', () => {

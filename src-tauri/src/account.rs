@@ -1114,6 +1114,34 @@ mod dpapi {
     }
 }
 
+/// Runtime overrides for the notification switches, so toggles apply at once
+/// instead of waiting for the next "save settings" click. `None` falls back to
+/// the saved configuration.
+static NOTIFY_PREFS: Mutex<Option<(bool, bool, bool)>> = Mutex::new(None);
+
+pub(crate) fn set_notify_prefs(notify: bool, game_only: bool, in_game_only: bool) {
+    *lock(&NOTIFY_PREFS) = Some((notify, game_only, in_game_only));
+}
+
+/// Re-reads the saved switches after the configuration was written.
+pub(crate) fn sync_notify_prefs(app: &AppHandle) {
+    *lock(&NOTIFY_PREFS) = Some(notify_prefs_from_config(app));
+}
+
+fn notify_prefs_from_config(app: &AppHandle) -> (bool, bool, bool) {
+    let Ok(config) = read_config(app) else { return (true, false, false) };
+    (
+        config["friendsNotify"].as_bool().unwrap_or(true),
+        config["friendsNotifyGameOnly"].as_bool().unwrap_or(false),
+        config["friendsNotifyInGameOnly"].as_bool().unwrap_or(false),
+    )
+}
+
+fn notify_prefs(app: &AppHandle) -> (bool, bool, bool) {
+    let cached = *lock(&NOTIFY_PREFS);
+    cached.unwrap_or_else(|| notify_prefs_from_config(app))
+}
+
 /// Watches friend presence in the background and raises a desktop toast, or
 /// the in-game banner when Player is in front, as friends come online or start
 /// playing. The polling interval keeps the presence API well under its limit.
@@ -1123,14 +1151,11 @@ pub(crate) fn watch_notifications(app: AppHandle) {
     let mut last_user: u64 = 0;
     loop {
         thread::sleep(POLL);
-        let Ok(config) = read_config(&app) else { continue };
-        let notify = config["friendsNotify"].as_bool().unwrap_or(true);
+        let (notify, game_only, in_game_only) = notify_prefs(&app);
         if !notify {
             previous.clear();
             continue;
         }
-        let game_only = config["friendsNotifyGameOnly"].as_bool().unwrap_or(false);
-        let in_game_only = config["friendsNotifyInGameOnly"].as_bool().unwrap_or(false);
         let Some(account) = load_account(&app) else {
             previous.clear();
             last_user = 0;
@@ -1216,8 +1241,15 @@ pub(crate) fn watch_notifications(app: AppHandle) {
             } else {
                 format!("{display} 上线了")
             };
-            if playing && crate::overlay::friend_online(&app, &display, &detail, game) {
-                continue;
+            if playing {
+                if crate::overlay::friend_online(&app, &display, &detail, game) {
+                    continue;
+                }
+                // "In game only" must never fall back to a desktop toast when
+                // the banner cannot be shown (game in background, overlay off…).
+                if in_game_only {
+                    continue;
+                }
             }
             crate::notice::toast(
                 &app,
@@ -1239,8 +1271,15 @@ pub(crate) fn preview_notification(app: &AppHandle) -> Result<(), String> {
     let playing = activity::running(Target::Player.exe())
         .map(|list| !list.is_empty())
         .unwrap_or(false);
+    let (_, _, in_game_only) = notify_prefs(app);
+    if in_game_only && !playing {
+        return Err("当前设置为仅在游戏内提示，且没有正在运行的 Roblox Player".into());
+    }
     if playing && crate::overlay::friend_online(app, "示例好友", "正在玩 KILLSTREAK", true) {
         return Ok(());
+    }
+    if in_game_only {
+        return Err("游戏内横幅当前不可用：请先将 Roblox Player 切到前台并开启叠加层".into());
     }
     crate::notice::toast(
         app,
