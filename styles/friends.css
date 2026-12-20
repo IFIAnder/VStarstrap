@@ -1,0 +1,352 @@
+/* VStarstrap. friends window — compact Steam-style list. */
+.friends-body {
+  background: var(--sys-surface-container-low);
+}
+
+.friends-body m3e-theme {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.friends-titlebar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 6px 0 12px;
+  background: var(--sys-surface-container-low);
+}
+
+.friends-mark {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 6px;
+  background: linear-gradient(140deg, var(--sys-primary) 0%, var(--sys-tertiary) 100%);
+}
+
+.friends-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--sys-on-surface);
+}
+
+.friends-window-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.friends-window-actions m3e-icon-button {
+  --m3e-icon-button-size: 32px;
+}
+
+.friends-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 12px 10px;
+}
+
+.friends-me {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--shape-lg);
+  background: var(--sys-surface-container);
+}
+
+.friends-avatar-wrap {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+
+.friends-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  background: var(--sys-surface-container-highest);
+}
+.friends-avatar[hidden] { display: none; }
+
+.friends-avatar-fallback {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--sys-surface-container-highest);
+  color: var(--sys-on-surface-variant);
+}
+.friends-avatar-fallback[hidden] { display: none; }
+
+.friends-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--sys-surface-container);
+  background: var(--sys-outline-variant);
+}
+.friends-dot.online { background: #3ddc97; }
+.friends-dot.playing { background: var(--sys-primary); }
+.friends-dot.offline { background: var(--sys-outline-variant); }
+.friends-dot[hidden] { display: none; }
+
+.friends-me-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.friends-me-copy strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friends-me-copy span {
+  font-size: 12px;
+  color: var(--sys-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friends-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.friends-tab {
+  border: none;
+  border-radius: var(--shape-full);
+  padding: 6px 16px;
+  background: transparent;
+  color: var(--sys-on-surface-variant);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s;
+}
+.friends-tab:hover { background: var(--sys-surface-container-high); color: var(--sys-on-surface); }
+.friends-tab.active { background: var(--sys-secondary-container); color: var(--sys-on-secondary-container); }
+
+.friends-tabs-hint {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--sys-on-surface-variant);
+}
+
+.friends-note {
+  flex: none;
+  padding: 10px 12px;
+  border-radius: var(--shape-md);
+  background: var(--sys-surface-container);
+  color: var(--sys-on-surface-variant);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.friends-note[hidden] { display: none; }
+.friends-note.is-error { background: var(--sys-error-container); color: var(--sys-on-error-container); }
+.friends-note.is-ok { background: var(--sys-secondary-container); color: var(--sys-on-secondary-container); }
+
+.friends-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sys-outline-variant) transparent;
+}
+.friends-scroll::-webkit-scrollbar { width: 8px; }
+.friends-scroll::-webkit-scrollbar-thumb { background: var(--sys-outline-variant); border-radius: 8px; }
+.friends-scroll::-webkit-scrollbar-track { background: transparent; }
+
+.friends-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.friends-group[hidden] { display: none; }
+
+.friends-group-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--sys-on-surface-variant);
+}
+
+.friends-group-count {
+  font-weight: 600;
+  color: var(--sys-outline);
+}
+
+.friends-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.friend-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--shape-md);
+  background: var(--sys-surface-container);
+  transition: background 0.16s;
+  outline: none;
+}
+.friend-card:hover, .friend-card:focus-visible { background: var(--sys-surface-container-high); }
+.friend-card.in-game { background: color-mix(in srgb, var(--sys-secondary-container) 40%, var(--sys-surface-container)); }
+.friend-card.in-game:hover, .friend-card.in-game:focus-visible { background: color-mix(in srgb, var(--sys-secondary-container) 62%, var(--sys-surface-container)); }
+
+.friend-card .friends-avatar-wrap { width: 36px; height: 36px; }
+.friend-card .friends-avatar, .friend-card .friends-avatar-fallback { width: 36px; height: 36px; }
+.friend-card .friends-dot { border-color: var(--sys-surface-container); }
+
+.friend-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.friend-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+  font-weight: 600;
+  min-width: 0;
+}
+.friend-name > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friend-pin {
+  flex: none;
+  color: var(--sys-primary);
+  display: inline-flex;
+}
+.friend-sub {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--sys-on-surface-variant);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friend-card.in-game .friend-sub { color: var(--sys-on-secondary-container); }
+
+.friend-join {
+  flex: none;
+  border: none;
+  border-radius: var(--shape-full);
+  padding: 6px 13px;
+  background: var(--sys-primary);
+  color: var(--sys-on-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.16s, transform 0.16s;
+}
+.friend-join:hover { filter: brightness(1.08); }
+.friend-join:active { transform: scale(0.96); }
+.friend-join:disabled { opacity: 0.55; cursor: default; }
+
+.friends-empty {
+  padding: 26px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--sys-on-surface-variant);
+}
+.friends-empty[hidden] { display: none; }
+.friends-empty strong { display: block; margin-bottom: 4px; font-size: 13.5px; color: var(--sys-on-surface); }
+
+.friends-loading {
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--sys-on-surface-variant);
+}
+.friends-loading[hidden] { display: none; }
+
+.friends-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+  font-size: 11px;
+  color: var(--sys-outline);
+}
+
+.friends-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 178px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--shape-md);
+  background: var(--sys-surface-container-high);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
+  outline: 1px solid var(--sys-outline-variant);
+}
+.friends-menu[hidden] { display: none; }
+.friends-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: none;
+  border-radius: var(--shape-xs);
+  padding: 8px 10px;
+  background: transparent;
+  color: var(--sys-on-surface);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.friends-menu button:hover, .friends-menu button:focus-visible { background: var(--sys-surface-container-highest); outline: none; }
+.friends-menu button[hidden] { display: none; }

@@ -7,6 +7,7 @@ use std::{collections::VecDeque, io::Read, sync::mpsc, thread};
 pub(super) struct Details {
     pub title: String,
     pub creator: Option<String>,
+    pub root_place: Option<u64>,
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -29,6 +30,7 @@ fn universe_details(get: &impl Fn(String) -> Option<Value>, id: u64) -> Option<D
                 return Some(Details {
                     title,
                     creator: text(&item["creatorName"]),
+                    root_place: item["rootPlaceId"].as_u64().filter(|&id| id != 0),
                 });
             }
         }
@@ -43,6 +45,7 @@ fn universe_details(get: &impl Fn(String) -> Option<Value>, id: u64) -> Option<D
     Some(Details {
         title: text(&item["name"])?,
         creator: text(&item["creator"]["name"]),
+        root_place: item["rootPlaceId"].as_u64().filter(|&id| id != 0),
     })
 }
 
@@ -56,6 +59,7 @@ fn place_details(get: &impl Fn(String) -> Option<Value>, place: u64) -> Option<D
     Some(Details {
         title: text(&item["Name"])?,
         creator: text(&item["Creator"]["Name"]),
+        root_place: None,
     })
 }
 
@@ -149,6 +153,7 @@ impl Catalog {
             universe,
             details: cached.map(|item| item.details.clone()),
             icon: cached.and_then(|item| item.icon.clone()),
+            place_name: None,
             pending: None,
             retry: Instant::now(),
             attempts: 0,
@@ -162,6 +167,7 @@ enum Update {
     Universe(u64),
     Details(Details),
     Place(Details),
+    PlaceName(String),
     Icon(String),
 }
 
@@ -170,6 +176,7 @@ pub(super) struct Experience {
     universe: Option<u64>,
     pub details: Option<Details>,
     pub icon: Option<String>,
+    place_name: Option<String>,
     pending: Option<mpsc::Receiver<Update>>,
     retry: Instant,
     attempts: usize,
@@ -182,6 +189,21 @@ impl Experience {
         self.details
             .as_ref()
             .map_or("Roblox 体验", |info| &info.title)
+    }
+
+    /// Universe (experience) the current place belongs to, when known.
+    pub fn universe(&self) -> Option<u64> {
+        self.universe
+    }
+
+    /// The start place of the universe; used to tell the main scene from sub-places.
+    pub fn root_place(&self) -> Option<u64> {
+        self.details.as_ref().and_then(|info| info.root_place)
+    }
+
+    /// Name of the current place itself; sub-places use this as their scene name.
+    pub fn place_name(&self) -> Option<&str> {
+        self.place_name.as_deref()
     }
 
     // Each session owns its receiver. Leaving or teleporting drops it, so late
@@ -213,6 +235,7 @@ impl Experience {
                         self.place_fallback = true;
                     }
                     Ok(Update::Icon(url)) => self.icon = Some(url),
+                    Ok(Update::PlaceName(name)) => self.place_name = Some(name),
                     Err(mpsc::TryRecvError::Empty) => return,
                     Err(mpsc::TryRecvError::Disconnected) => break,
                 }
@@ -239,16 +262,17 @@ impl Experience {
         }
         let need_details = self.details.is_none() || self.place_fallback;
         let need_icon = discord && (self.icon.is_none() || self.universe.is_none());
-        if (!need_details && !need_icon)
+        let need_name = self.place_name.is_none();
+        if (!need_details && !need_icon && !need_name)
             || self.attempts > BACKOFF.len()
             || Instant::now() < self.retry
         {
             return;
         }
-        self.request(http.clone(), need_details, need_icon);
+        self.request(http.clone(), need_details, need_icon, need_name);
     }
 
-    fn request(&mut self, http: Client, need_details: bool, need_icon: bool) {
+    fn request(&mut self, http: Client, need_details: bool, need_icon: bool, need_name: bool) {
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
         self.attempts += 1;
@@ -263,6 +287,13 @@ impl Experience {
                 }
             }
             thread::scope(|scope| {
+                if need_name {
+                    scope.spawn(|| {
+                        if let Some(details) = place_details(&get, place) {
+                            let _ = tx.send(Update::PlaceName(details.title));
+                        }
+                    });
+                }
                 if need_icon {
                     scope.spawn(|| {
                         if let Some(url) = game_icon(&get, universe, place, 512) {
@@ -294,21 +325,24 @@ mod tests {
         let primary = |url: String| {
             assert_eq!(url, "https://develop.roblox.com/v1/universes/10112019404");
             Some(
-                json!({"id": 10112019404u64, "name": " KILLSTREAK ", "creatorName": "Legionary Studio"}),
+                json!({"id": 10112019404u64, "name": " KILLSTREAK ", "creatorName": "Legionary Studio", "rootPlaceId": 90184287580174u64}),
             )
         };
         let game = universe_details(&primary, 10112019404).unwrap();
         assert_eq!(game.title, "KILLSTREAK");
         assert_eq!(game.creator.as_deref(), Some("Legionary Studio"));
+        assert_eq!(game.root_place, Some(90184287580174));
         let fallback = |url: String| {
             url.starts_with("https://games.").then(|| json!({
-                "data": [{"id": 2, "name": "Wrong"}, {"id": 1, "name": "DOORS", "creator": {"name": "LSPLASH"}}]
+                "data": [{"id": 2, "name": "Wrong"}, {"id": 1, "name": "DOORS", "creator": {"name": "LSPLASH"}, "rootPlaceId": 6516141723u64}]
             }))
         };
         assert_eq!(universe_details(&fallback, 1).unwrap().title, "DOORS");
+        assert_eq!(universe_details(&fallback, 1).unwrap().root_place, Some(6516141723));
         assert!(universe_details(&fallback, 3).is_none());
         let place = |_| Some(json!({"AssetId": 10, "AssetTypeId": 9, "Name": "Subplace"}));
         assert_eq!(place_details(&place, 10).unwrap().title, "Subplace");
+        assert_eq!(place_details(&place, 10).unwrap().root_place, None);
         assert!(place_details(&place, 11).is_none());
     }
 
@@ -336,6 +370,7 @@ mod tests {
         let details = Details {
             title: "Example".into(),
             creator: None,
+            root_place: None,
         };
         let (tx, rx) = mpsc::channel();
         session.pending = Some(rx);

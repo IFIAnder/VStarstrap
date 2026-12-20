@@ -1,4 +1,5 @@
 mod activity;
+mod account;
 mod app_update;
 mod audio_tools;
 mod backgrounds;
@@ -66,6 +67,7 @@ pub struct RuntimeState {
     image_scanning: AtomicBool,
     image_exporting: AtomicBool,
     image_cancel: AtomicBool,
+    account_login: Mutex<Option<account::PendingLogin>>,
 }
 
 #[derive(Default, PartialEq, Debug, Clone, Copy)]
@@ -184,9 +186,30 @@ pub struct GameHistoryEntry {
     pub region: String,
     #[serde(default)]
     pub letter: String,
+    /// Universe the place belongs to; lets sub-places fold under their game.
+    #[serde(default)]
+    pub universe: Option<u64>,
+    /// Scene (sub-place) name; empty when this was the universe's start place.
+    #[serde(default)]
+    pub scene: String,
+    #[serde(default)]
+    pub is_main: bool,
 }
 
-/// Aggregated play time per game, derived from finished sessions.
+/// One scene (place) played inside a game, folded under its parent stat.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneStat {
+    pub place: String,
+    pub name: String,
+    pub total_secs: u64,
+    pub sessions: u64,
+    pub last_played: String,
+    #[serde(default)]
+    pub main: bool,
+}
+
+/// Aggregated play time per game (universe), derived from finished sessions.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameStat {
@@ -197,6 +220,12 @@ pub struct GameStat {
     pub last_played: String,
     #[serde(default)]
     pub letter: String,
+    /// Time spent in the universe's start place (main scene).
+    #[serde(default)]
+    pub main_secs: u64,
+    /// Every place played in this universe; sub-places are folded in the UI.
+    #[serde(default)]
+    pub scenes: Vec<SceneStat>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -234,6 +263,9 @@ pub struct LaunchRequest {
     pub rematch: bool,
     #[serde(default)]
     pub from_protocol: bool,
+    /// Server instance to join with a game_id (used to follow a friend).
+    #[serde(default)]
+    pub job_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -322,9 +354,9 @@ fn save_config(app: AppHandle, config: Value) -> Result<(),String> {
     let state=app.state::<RuntimeState>();
     let _guard=lock(&state.config);
     let mut config=normalize_config(config)?;
-    // Play history is written by the activity watcher, never by the WebView.
+    // Play history and pinned friends are written outside the settings form, never by the WebView.
     let stored=read_config(&app)?;
-    for key in ["recentGames","gameHistory","gameStats"] {
+    for key in ["recentGames","gameHistory","gameStats","friendsPinned"] {
         config[key]=stored[key].clone();
     }
     config["schemaVersion"]=json!(3);
@@ -379,7 +411,12 @@ fn clear_game_history(app:AppHandle)->Result<(),String> {
 }
 
 #[tauri::command]
-fn launch(app:AppHandle,mut request:LaunchRequest)->Result<(),String>{
+fn launch(app:AppHandle,request:LaunchRequest)->Result<(),String>{
+    start_launch(app,request)
+}
+
+/// Shared by the `launch` command and the friends window's join action.
+pub(crate) fn start_launch(app:AppHandle,mut request:LaunchRequest)->Result<(),String>{
     launch_argument(&request.mode,request.game_id.as_deref())?;
     if request.from_protocol && (request.mode != "player" || request.game_id.is_some() || request.rejoin_job.is_some() || protocol::startup()?.is_none()) {
         return Err("无效的协议启动请求".into());
@@ -926,6 +963,35 @@ fn remove_background(app: AppHandle, target: String) -> Result<(), String> {
     backgrounds::remove_background(&app, &target)
 }
 
+/// Reads a file the user picked through the native dialog. WebView2 does not
+/// open its file chooser for `<input type="file">` here, so imports go through
+/// the dialog plugin and this command instead. The bytes are returned raw to
+/// keep large font files out of JSON.
+#[tauri::command]
+async fn read_chosen_file(path: String, max_bytes: u64) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = PathBuf::from(path.trim().trim_matches('"'));
+        if !path.is_absolute() {
+            return Err("所选文件路径无效".into());
+        }
+        let limit = max_bytes.clamp(1, 256 * 1024 * 1024);
+        let meta = fs::metadata(&path).map_err(|_| "无法读取所选文件，文件可能已被移动或没有访问权限".to_string())?;
+        if !meta.is_file() {
+            return Err("所选路径不是文件".into());
+        }
+        if meta.len() > limit {
+            return Err(format!("文件超过 {} MiB 大小限制", limit / (1024 * 1024)));
+        }
+        let bytes = fs::read(&path).map_err(io_error)?;
+        if bytes.len() as u64 > limit {
+            return Err(format!("文件超过 {} MiB 大小限制", limit / (1024 * 1024)));
+        }
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn scan_mods(app:AppHandle)->Result<Vec<ModItem>,String> {
     tauri::async_runtime::spawn_blocking(move ||scan_mods_internal(&app,&read_config(&app)?)).await.map_err(|e|e.to_string())?
@@ -963,11 +1029,92 @@ fn open_url(url: String) -> Result<(), String> {
     if !ALLOWED.contains(&url.as_str()) {
         return Err("不支持的链接".into());
     }
+    open_external_url(&url)
+}
+
+fn open_external_url(url: &str) -> Result<(), String> {
     let system_root = std::env::var_os("SystemRoot").ok_or("找不到系统目录")?;
     Command::new(PathBuf::from(system_root).join("System32").join("rundll32.exe"))
-        .args(["url.dll,FileProtocolHandler", url.as_str()])
+        .args(["url.dll,FileProtocolHandler", url])
         .spawn()
         .map_err(|e| format!("无法打开链接: {e}"))?;
+    Ok(())
+}
+
+// ---- Roblox account (quick login code) and friends ----
+
+#[tauri::command]
+async fn account_status(app: AppHandle) -> Result<account::AccountStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || account::status(&app)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn account_login_start(app: AppHandle) -> Result<account::LoginStart, String> {
+    tauri::async_runtime::spawn_blocking(move || account::login_start(&app)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn account_login_poll(app: AppHandle) -> Result<account::LoginPoll, String> {
+    tauri::async_runtime::spawn_blocking(move || account::login_poll(&app)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn account_login_cancel(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || account::login_cancel(&app)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn account_logout(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || account::logout(&app)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn friends_snapshot(app: AppHandle) -> Result<account::FriendsSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || account::friends_snapshot(&app)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn set_friend_pinned(app: AppHandle, user_id: u64, pinned: bool) -> Result<Vec<u64>, String> {
+    tauri::async_runtime::spawn_blocking(move || account::set_friend_pinned(&app, user_id, pinned))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn friend_join(app: AppHandle, user_id: u64) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || account::friend_join(&app, user_id)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn open_roblox_profile(user_id: u64) -> Result<(), String> {
+    if user_id == 0 {
+        return Err("用户 ID 无效".into());
+    }
+    open_external_url(&format!("https://www.roblox.com/users/{user_id}/profile"))
+}
+
+/// Opens (or focuses) the separate Steam-style friends window.
+#[tauri::command]
+fn open_friends_window(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("friends") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    tauri::WebviewWindowBuilder::new(&app, "friends", tauri::WebviewUrl::App("friends.html".into()))
+        .title("VStarstrap. 好友列表")
+        .inner_size(360.0, 640.0)
+        .min_inner_size(320.0, 420.0)
+        .decorations(false)
+        .transparent(false)
+        .background_color(tauri::window::Color(24, 12, 40, 255))
+        .shadow(true)
+        .resizable(true)
+        .disable_drag_drop_handler()
+        .devtools(cfg!(debug_assertions))
+        .build()
+        .map_err(|e| format!("无法打开好友列表：{e}"))?;
     Ok(())
 }
 
@@ -1183,10 +1330,21 @@ pub fn run() {
             cancel_image_export,
             import_background,
             remove_background,
+            read_chosen_file,
             scan_mods,
             import_mod,
             open_mods_folder,
             open_url,
+            account_status,
+            account_login_start,
+            account_login_poll,
+            account_login_cancel,
+            account_logout,
+            friends_snapshot,
+            set_friend_pinned,
+            friend_join,
+            open_roblox_profile,
+            open_friends_window,
             validate_fast_flags
         ]
     );
@@ -1206,6 +1364,10 @@ pub fn run() {
                 "main" => !matches!(invoke.message.command(), "island_signal" | "save_overlay_layout" | "overlay_room_icon"),
                 "overlay" => matches!(invoke.message.command(), "overlay_snapshot" | "overlay_room_icon" | "overlay_audio" | "overlay_action" | "save_overlay_layout"),
                 "island" => invoke.message.command() == "island_signal",
+                "friends" => matches!(
+                    invoke.message.command(),
+                    "friends_snapshot" | "set_friend_pinned" | "friend_join" | "open_roblox_profile" | "load_backend_state"
+                ),
                 _ => false,
             };
             if !allowed {
@@ -1336,7 +1498,14 @@ fn launch_worker(app:&AppHandle,request:LaunchRequest)->Result<LaunchResult,Stri
     let arg=match request.rejoin_job.as_deref() {
         Some(job)=>Some(overlay::reconnect(app,job,request.rematch)?),
         None if request.from_protocol => protocol::startup()?,
-        None=>launch_argument(&request.mode,request.game_id.as_deref())?,
+        None=>{
+            let mut arg=launch_argument(&request.mode,request.game_id.as_deref())?;
+            if let (Some(uri),Some(job))=(arg.as_mut(),request.job_id.as_deref().filter(|job| account::valid_job_id(job))) {
+                uri.push_str("&gameInstanceId=");
+                uri.push_str(job);
+            }
+            arg
+        }
     };
     let mut warnings=Vec::new();
     let running=activity::running(target.exe())?;
@@ -1354,6 +1523,11 @@ fn launch_worker(app:&AppHandle,request:LaunchRequest)->Result<LaunchResult,Stri
             warnings.push("已有 Player 正在运行，未改写使用中的设置或资源。新窗口由客户端决定是否保留。".into());
             None
         };
+        // Hand the signed-in Roblox session to the client so Player and Studio
+        // start signed in to the same account the launcher is using.
+        if let Err(error)=account::seed_client_cookie(app) {
+            warnings.push(format!("自动登录写入失败：{error}"));
+        }
         match start_client(app, target, &prepared.dir, arg.as_deref(), &running)? {
             StartOutcome::Started => break path,
             StartOutcome::Broken(reason) if retry => {
@@ -1506,6 +1680,7 @@ pub(crate) fn default_config() -> Value {
         "recentGames": [],
         "gameHistory": [],
         "gameStats": [],
+        "friendsPinned": [],
         "backgrounds": {
             "ui": { "image": "", "fill": "auto", "blur": 0, "opacity": 100 },
             "launch": { "image": "", "fill": "auto", "blur": 0, "opacity": 100 }
@@ -1570,6 +1745,7 @@ fn normalize_config(mut cfg:Value)->Result<Value,String>{
     for field in ["mods","customApps","recentGames","gameHistory","gameStats"]{
         if !cfg[field].as_array().is_some_and(|a|a.iter().all(Value::is_object)) {return Err(format!("配置项 {field} 格式错误"));}
     }
+    if !cfg["friendsPinned"].as_array().is_some_and(|a|a.iter().all(Value::is_u64)) {return Err("配置项 friendsPinned 格式错误".into());}
     if !cfg["engine"]["fps"].as_u64().is_some_and(|fps|fps<=360){return Err("帧率必须在 0–360 内".into());}
     let theme=&cfg["theme"];
     if !theme["color"].as_str().and_then(|s|s.strip_prefix('#')).is_some_and(|s|s.len()==6 && s.bytes().all(|b|b.is_ascii_hexdigit()))

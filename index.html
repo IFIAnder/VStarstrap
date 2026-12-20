@@ -60,7 +60,7 @@
           </button>
           <button class="rail-item" data-page="deployment" type="button">
             <span class="ico" data-ico="cloud"></span>
-            <span class="nav-text">渠道与缓存</span>
+            <span class="nav-text">更新与缓存</span>
           </button>
           <button class="rail-item" data-page="tools" type="button">
             <span class="ico" data-ico="wrench"></span>
@@ -107,6 +107,17 @@
               <span class="ico" data-ico="code"></span>
             </m3e-icon-button>
             <vstar-caption-tooltip for="openJsonBtn" position="below">编辑 FastFlags JSON</vstar-caption-tooltip>
+
+            <button class="account-chip" id="accountChip" type="button" hidden aria-label="Roblox 账号">
+              <img class="account-avatar" id="accountAvatar" alt="" width="28" height="28" />
+              <span class="account-name" id="accountName"></span>
+            </button>
+            <vstar-caption-tooltip for="accountChip" position="below">Roblox 账号</vstar-caption-tooltip>
+
+            <m3e-icon-button variant="tonal" id="friendsBtn" aria-label="好友列表">
+              <span class="ico" data-ico="users"></span>
+            </m3e-icon-button>
+            <vstar-caption-tooltip for="friendsBtn" position="below">好友列表</vstar-caption-tooltip>
           </div>
           <m3e-button-group id="windowControls" variant="connected" aria-label="窗口控制" hidden>
             <m3e-icon-button variant="tonal" id="windowMinimizeBtn" aria-label="最小化">
@@ -1786,7 +1797,7 @@
       </button>
       <button class="mobile-btn" data-page="deployment" type="button">
         <span class="ico" data-ico="cloud"></span>
-        <span>缓存</span>
+        <span>更新</span>
       </button>
       <button class="mobile-btn" data-page="tools" type="button">
         <span class="ico" data-ico="wrench"></span>
@@ -1913,6 +1924,55 @@
         <img id="imagePreviewImg" alt="" />
       </div>
       <div class="item-desc image-preview-meta" id="imagePreviewMeta" role="status"></div>
+    </dialog>
+
+    <dialog class="modal-dialog account-dialog" id="accountDialog" closedby="any" aria-labelledby="accountDialogTitle">
+      <form method="dialog" class="modal-heading">
+        <h1 id="accountDialogTitle">Roblox 账号</h1>
+        <button type="submit" class="modal-close" aria-label="关闭">
+          <span class="ico" data-ico="close"></span>
+        </button>
+      </form>
+
+      <div class="account-login" id="accountLoginView">
+        <p class="item-desc" id="accountLoginHint">使用 Roblox 快捷登录码登录。登录后右上角会显示头像与名称，好友列表也可以直接加入好友正在玩的游戏。</p>
+        <div class="account-login-start">
+          <m3e-button variant="filled" id="accountStartLoginBtn">
+            <span class="ico sm" slot="icon" data-ico="personAdd"></span>获取登录码
+          </m3e-button>
+        </div>
+        <div class="account-login-panel" id="accountLoginPanel" hidden>
+          <div class="account-code-row">
+            <div class="account-code-block">
+              <span class="account-code-label">快捷登录码</span>
+              <strong class="account-code" id="accountLoginCode">------</strong>
+              <span class="account-code-hint">在 roblox.com/crossdevicelogin/ConfirmCode 输入此码，或用 Roblox 手机应用扫描右侧二维码。</span>
+            </div>
+            <img class="account-qr" id="accountLoginQr" alt="登录二维码" width="132" height="132" />
+          </div>
+          <div class="account-login-status" id="accountLoginStatus" role="status" aria-live="polite">等待确认…</div>
+          <div class="modal-actions">
+            <m3e-button variant="text" id="accountCancelLoginBtn">取消登录</m3e-button>
+          </div>
+        </div>
+      </div>
+
+      <div class="account-profile" id="accountProfileView" hidden>
+        <div class="account-profile-head">
+          <img class="account-profile-avatar" id="accountProfileAvatar" alt="" width="64" height="64" />
+          <div class="account-profile-copy">
+            <strong id="accountProfileDisplayName"></strong>
+            <span id="accountProfileName"></span>
+          </div>
+        </div>
+        <p class="item-desc">已登录。右上角会显示此账号，好友列表会读取此账号的好友与在线状态。</p>
+        <div class="modal-actions">
+          <m3e-button variant="tonal" id="accountOpenFriendsBtn">
+            <span class="ico sm" slot="icon" data-ico="users"></span>打开好友列表
+          </m3e-button>
+          <m3e-button variant="text" id="accountLogoutBtn">退出登录</m3e-button>
+        </div>
+      </div>
     </dialog>
 
     <div class="snackbar" id="snackbar" role="status" aria-live="polite">

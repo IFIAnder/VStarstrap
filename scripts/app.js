@@ -24,7 +24,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     mods: 'Mods',
     appearance: '外观',
     profiles: '场景档案',
-    deployment: '渠道与缓存',
+    deployment: '更新与缓存',
     tools: '工具',
     about: '关于'
   };
@@ -2860,7 +2860,223 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     });
   }
 
+  // ---- Roblox account (quick login code) & friends entry ----
+  let accountStatus = { loggedIn: false, profile: null };
+  let accountLogin = { code: '', qr: '', expiresAt: 0, status: 'idle', timer: null, requesting: false };
+
+  function accountProfile() {
+    return accountStatus.profile || null;
+  }
+
+  function renderAccountChip() {
+    const chip = document.getElementById('accountChip');
+    const avatar = document.getElementById('accountAvatar');
+    const name = document.getElementById('accountName');
+    if (!chip) return;
+    const profile = accountProfile();
+    if (!profile) {
+      chip.hidden = true;
+      return;
+    }
+    chip.hidden = false;
+    if (avatar) {
+      avatar.src = profile.avatarUrl || '';
+      avatar.hidden = !profile.avatarUrl;
+    }
+    if (name) name.textContent = profile.displayName || profile.name || '已登录';
+  }
+
+  function renderAccountDialog() {
+    const profile = accountProfile();
+    const loginView = document.getElementById('accountLoginView');
+    const profileView = document.getElementById('accountProfileView');
+    if (!loginView || !profileView) return;
+    loginView.hidden = Boolean(profile);
+    profileView.hidden = !profile;
+    const title = document.getElementById('accountDialogTitle');
+    if (title) title.textContent = profile ? 'Roblox 账号' : '登录 Roblox 账号';
+    if (profile) {
+      const avatar = document.getElementById('accountProfileAvatar');
+      if (avatar) {
+        avatar.src = profile.avatarUrl || '';
+        avatar.hidden = !profile.avatarUrl;
+      }
+      const display = document.getElementById('accountProfileDisplayName');
+      if (display) display.textContent = profile.displayName || profile.name || 'Roblox 用户';
+      const name = document.getElementById('accountProfileName');
+      if (name) name.textContent = profile.name ? `@${profile.name}` : '';
+    }
+    const panel = document.getElementById('accountLoginPanel');
+    if (panel) panel.hidden = !accountLogin.code;
+    const startBtn = document.getElementById('accountStartLoginBtn');
+    if (startBtn) startBtn.disabled = Boolean(accountLogin.requesting);
+  }
+
+  function stopAccountLoginTimer() {
+    if (accountLogin.timer) {
+      clearInterval(accountLogin.timer);
+      accountLogin.timer = null;
+    }
+  }
+
+  function resetAccountLogin() {
+    stopAccountLoginTimer();
+    accountLogin = { code: '', qr: '', expiresAt: 0, status: 'idle', timer: null, requesting: false };
+  }
+
+  function showAccountLoginCode(data) {
+    const codeEl = document.getElementById('accountLoginCode');
+    const qrEl = document.getElementById('accountLoginQr');
+    const statusEl = document.getElementById('accountLoginStatus');
+    if (codeEl) codeEl.textContent = data.code || '------';
+    if (qrEl) {
+      qrEl.src = data.qr || '';
+      qrEl.hidden = !data.qr;
+    }
+    if (statusEl) statusEl.textContent = '等待确认… 在 Roblox 网站输入此码，或用手机扫描二维码。';
+    accountLogin.code = data.code || '';
+    accountLogin.expiresAt = Date.now() + Math.max(0, Number(data.expiresInSecs) || 0) * 1000;
+  }
+
+  async function refreshAccount(silent = false) {
+    if (!isTauri) {
+      renderAccountChip();
+      renderAccountDialog();
+      return accountStatus;
+    }
+    try {
+      const status = await invoke('account_status');
+      accountStatus = { loggedIn: Boolean(status?.loggedIn), profile: status?.profile || null };
+    } catch (error) {
+      if (!silent) showSnackbar(`读取账号状态失败：${error?.message || error}`, 'alert');
+    }
+    renderAccountChip();
+    renderAccountDialog();
+    return accountStatus;
+  }
+
+  async function openAccountDialog() {
+    resetAccountLogin();
+    renderAccountDialog();
+    const dialog = document.getElementById('accountDialog');
+    if (dialog && !dialog.open) dialog.showModal();
+    await refreshAccount(true);
+  }
+
+  async function startAccountLogin() {
+    if (!isTauri) {
+      showSnackbar('请在 VStarstrap 桌面版中登录 Roblox 账号', 'alert');
+      return;
+    }
+    if (accountLogin.requesting) return;
+    accountLogin.requesting = true;
+    renderAccountDialog();
+    try {
+      const data = await invoke('account_login_start');
+      accountLogin.requesting = false;
+      showAccountLoginCode(data || {});
+      renderAccountDialog();
+      stopAccountLoginTimer();
+      accountLogin.timer = setInterval(() => { void pollAccountLogin(); }, 2000);
+    } catch (error) {
+      accountLogin.requesting = false;
+      renderAccountDialog();
+      showSnackbar(`获取登录码失败：${error?.message || error}`, 'alert');
+    }
+  }
+
+  async function pollAccountLogin() {
+    if (!accountLogin.code) return;
+    try {
+      const result = await invoke('account_login_poll');
+      const status = result?.status || 'pending';
+      const statusEl = document.getElementById('accountLoginStatus');
+      if (status === 'validated') {
+        stopAccountLoginTimer();
+        resetAccountLogin();
+        accountStatus = { loggedIn: true, profile: result.profile || null };
+        renderAccountChip();
+        renderAccountDialog();
+        showSnackbar(`已登录 ${result.profile?.displayName || result.profile?.name || 'Roblox 账号'}`);
+        return;
+      }
+      if (status === 'expired' || status === 'cancelled') {
+        stopAccountLoginTimer();
+        resetAccountLogin();
+        renderAccountDialog();
+        showSnackbar(status === 'expired' ? '登录码已过期，请重新获取' : '已取消登录', 'alert');
+        return;
+      }
+      if (statusEl) {
+        statusEl.textContent = status === 'userLinked'
+          ? '已扫码，请在 Roblox 中确认登录…'
+          : '等待确认… 在 Roblox 网站输入此码，或用手机扫描二维码。';
+      }
+    } catch (error) {
+      const statusEl = document.getElementById('accountLoginStatus');
+      if (statusEl) statusEl.textContent = `等待确认…（${error?.message || error}）`;
+    }
+  }
+
+  async function cancelAccountLogin() {
+    stopAccountLoginTimer();
+    if (accountLogin.code) {
+      try { await invoke('account_login_cancel'); } catch (_) {}
+    }
+    resetAccountLogin();
+    renderAccountDialog();
+  }
+
+  async function logoutAccount() {
+    if (!(await confirmAction('退出当前 Roblox 账号？好友列表、头像与名称将不再显示，直到重新登录。'))) return;
+    stopAccountLoginTimer();
+    resetAccountLogin();
+    try {
+      await invoke('account_logout');
+    } catch (error) {
+      showSnackbar(`退出登录失败：${error?.message || error}`, 'alert');
+      return;
+    }
+    accountStatus = { loggedIn: false, profile: null };
+    renderAccountChip();
+    renderAccountDialog();
+    showSnackbar('已退出 Roblox 账号');
+  }
+
+  async function openFriendsWindow() {
+    if (!isTauri) {
+      showSnackbar('请在 VStarstrap 桌面版中打开好友列表', 'alert');
+      return;
+    }
+    let status = accountStatus;
+    if (!status.loggedIn) status = await refreshAccount(true);
+    if (!status.loggedIn) {
+      showSnackbar('请先登录 Roblox 账号，再查看好友列表', 'alert');
+      void openAccountDialog();
+      return;
+    }
+    try {
+      await invoke('open_friends_window');
+    } catch (error) {
+      showSnackbar(`打开好友列表失败：${error?.message || error}`, 'alert');
+    }
+  }
+
+  function bindAccount() {
+    document.getElementById('friendsBtn')?.addEventListener('click', () => { void openFriendsWindow(); });
+    document.getElementById('accountChip')?.addEventListener('click', () => { void openAccountDialog(); });
+    document.getElementById('accountStartLoginBtn')?.addEventListener('click', () => { void startAccountLogin(); });
+    document.getElementById('accountCancelLoginBtn')?.addEventListener('click', () => { void cancelAccountLogin(); });
+    document.getElementById('accountLogoutBtn')?.addEventListener('click', () => { void logoutAccount(); });
+    document.getElementById('accountOpenFriendsBtn')?.addEventListener('click', () => { void openFriendsWindow(); });
+    document.getElementById('accountDialog')?.addEventListener('close', () => {
+      if (accountLogin.code || accountLogin.timer) void cancelAccountLogin();
+    });
+  }
+
   // ---- Game history & statistics ----
+  const historyExpanded = new Set();
+
   function formatHistoryDuration(seconds, compact = false) {
     const total = Math.max(0, Math.round(Number(seconds) || 0));
     const hours = Math.floor(total / 3600);
@@ -2906,23 +3122,51 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       const sorted = [...stats].sort((a, b) => (Number(b.totalSecs) || 0) - (Number(a.totalSecs) || 0));
       statsList.innerHTML = sorted.map(item => {
         const total = Number(item.totalSecs) || 0;
+        const main = Number(item.mainSecs) || 0;
         const share = totalSecs ? Math.round((total / totalSecs) * 100) : 0;
         const count = Number(item.sessions) || 0;
+        const scenes = Array.isArray(item.scenes)
+          ? item.scenes.filter(scene => scene && typeof scene === 'object' && (scene.place || scene.name))
+          : [];
+        const extra = scenes.filter(scene => !scene.main);
+        const key = String(item.id || '');
+        const open = historyExpanded.has(key);
+        const sceneRows = scenes.map(scene => `
+      <div class="history-scene-row">
+        <div class="history-scene-main">
+          <span class="ico sm" aria-hidden="true">${svgIcon(scene.main ? 'star' : 'layers')}</span>
+          <span class="history-scene-name">${escapeHTML(scene.name || scene.place || '未知场景')}</span>
+          <span class="history-tag${scene.main ? '' : ' subtle'}">${scene.main ? '主场景' : '场景'}</span>
+        </div>
+        <div class="history-row-value">
+          <strong class="history-duration">${escapeHTML(formatHistoryDuration(Number(scene.totalSecs) || 0, true))}</strong>
+          <span class="item-desc">${Number(scene.sessions) || 0} 次</span>
+        </div>
+      </div>`).join('');
         return `
       <div class="m3e-list-item">
         <div class="game-history-main">
           <div class="game-avatar" aria-hidden="true" data-place="${escapeHTML(item.id || '')}"><span class="ico">${svgIcon('gamepad')}</span></div>
           <div class="item-copy">
             <div class="item-title">${escapeHTML(item.title || '未知游戏')}</div>
-            <div class="item-desc">${count} 次会话 · 最近 ${escapeHTML(formatHistoryDate(item.lastPlayed))}</div>
+            <div class="item-desc">${count} 次会话 · 主场景 ${escapeHTML(formatHistoryDuration(main, true))} · 最近 ${escapeHTML(formatHistoryDate(item.lastPlayed))}</div>
           </div>
         </div>
         <div class="history-row-value">
           <strong class="history-duration">${escapeHTML(formatHistoryDuration(total, true))}</strong>
-          <span class="item-desc">占 ${share}%</span>
+          <span class="item-desc">占 ${share}%${extra.length ? ` · ${extra.length} 个场景` : ''}</span>
         </div>
-      </div>`;
+        ${extra.length ? `<button type="button" class="history-toggle" data-history-toggle="${escapeHTML(key)}" aria-expanded="${open}" aria-label="${open ? '收起场景' : '展开场景'}"><span class="ico sm${open ? ' flipped' : ''}">${svgIcon('chevronDown')}</span></button>` : ''}
+      </div>${open && sceneRows ? `<div class="history-scenes">${sceneRows}</div>` : ''}`;
       }).join('');
+      for (const button of statsList.querySelectorAll('[data-history-toggle]')) {
+        button.addEventListener('click', () => {
+          const key = button.dataset.historyToggle;
+          if (historyExpanded.has(key)) historyExpanded.delete(key);
+          else historyExpanded.add(key);
+          renderGameHistory();
+        });
+      }
     }
 
     if (!history.length) {
@@ -2934,7 +3178,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
           <div class="game-avatar" aria-hidden="true" data-place="${escapeHTML(entry.id || '')}"><span class="ico">${svgIcon('gamepad')}</span></div>
           <div class="item-copy">
             <div class="item-title">${escapeHTML(entry.title || '未知游戏')}</div>
-            <div class="item-desc">${escapeHTML([formatHistoryDate(entry.started), entry.region].filter(Boolean).join(' · '))}</div>
+            <div class="item-desc">${escapeHTML([formatHistoryDate(entry.started), entry.scene ? `场景：${entry.scene}` : '', entry.region].filter(Boolean).join(' · '))}</div>
           </div>
         </div>
         <span class="history-duration">${escapeHTML(formatHistoryDuration(entry.durationSecs))}</span>
@@ -3994,7 +4238,24 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     });
 
     const flagsFileInput = document.getElementById('flagsFileInput');
-    document.getElementById('importFlagsFileBtn').addEventListener('click', () => flagsFileInput.click());
+    // WebView2 does not open the file chooser of <input type="file"> in this
+    // window, so imports use the native dialog plugin plus a Rust file read.
+    async function readPickedText(filters) {
+      const path = await open({ multiple: false, filters });
+      if (!path) return null;
+      const bytes = await invoke('read_chosen_file', { path, maxBytes: 8 * 1024 * 1024 });
+      return new TextDecoder().decode(bytes).replace(/^\uFEFF/, '');
+    }
+    document.getElementById('importFlagsFileBtn').addEventListener('click', async () => {
+      if (!isTauri) { flagsFileInput.click(); return; }
+      try {
+        const text = await readPickedText([{ name: 'FastFlags JSON', extensions: ['json'] }]);
+        if (text === null) return;
+        await importFlagsObject(JSON.parse(text));
+      } catch (error) {
+        showSnackbar(error instanceof SyntaxError ? 'JSON 文件语法无效' : String(error.message || error), 'alert');
+      }
+    });
     flagsFileInput.addEventListener('change', async () => {
       const file = flagsFileInput.files?.[0];
       flagsFileInput.value = '';
@@ -4118,48 +4379,60 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       downloadJsonFile('vstarstrap-backup.json', backup);
       showSnackbar('已导出完整配置备份');
     });
-    document.getElementById('importFullConfigBtn').addEventListener('click', () => fullConfigFileInput.click());
+    document.getElementById('importFullConfigBtn').addEventListener('click', async () => {
+      if (!isTauri) { fullConfigFileInput.click(); return; }
+      try {
+        const text = await readPickedText([{ name: 'VStarstrap 配置备份', extensions: ['json'] }]);
+        if (text === null) return;
+        applyFullConfigBackup(JSON.parse(text));
+      } catch (error) {
+        showSnackbar(error instanceof SyntaxError ? '备份文件 JSON 语法无效' : String(error.message || error), 'alert');
+      }
+    });
     fullConfigFileInput.addEventListener('change', async () => {
       const file = fullConfigFileInput.files?.[0];
       fullConfigFileInput.value = '';
       if (!file) return;
       try {
-        const parsed = JSON.parse(await file.text());
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('备份文件格式无效');
-        const next = hydrateState({
-          theme: parsed.theme,
-          contrast: parsed.contrast,
-          integrations: parsed.integrations,
-          overlay: parsed.overlay,
-          engine: parsed.engine,
-          fastFlags: parsed.fastFlags,
-          font: parsed.font,
-          fontScope: parsed.fontScope,
-          customFont: parsed.customFont,
-          deployment: parsed.deployment,
-          profiles: parsed.profiles,
-          activeProfile: parsed.activeProfile
-        });
-        state.theme = next.theme;
-        state.contrast = next.contrast;
-        state.integrations = next.integrations;
-        state.overlay = next.overlay;
-        state.engine = next.engine;
-        state.fastFlags = next.fastFlags;
-        state.font = next.font;
-        state.fontScope = next.fontScope;
-        state.customFont = next.customFont;
-        state.deployment = next.deployment;
-        state.profiles = next.profiles;
-        state.activeProfile = next.activeProfile;
-        clearUpdateInfo();
-        initRender();
-        markDirty(true);
-        showSnackbar('已导入配置备份，点击「保存配置」生效');
+        applyFullConfigBackup(JSON.parse(await file.text()));
       } catch (error) {
         showSnackbar(error instanceof SyntaxError ? '备份文件 JSON 语法无效' : String(error.message || error), 'alert');
       }
     });
+
+    function applyFullConfigBackup(parsed) {
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('备份文件格式无效');
+      const next = hydrateState({
+        theme: parsed.theme,
+        contrast: parsed.contrast,
+        integrations: parsed.integrations,
+        overlay: parsed.overlay,
+        engine: parsed.engine,
+        fastFlags: parsed.fastFlags,
+        font: parsed.font,
+        fontScope: parsed.fontScope,
+        customFont: parsed.customFont,
+        deployment: parsed.deployment,
+        profiles: parsed.profiles,
+        activeProfile: parsed.activeProfile
+      });
+      state.theme = next.theme;
+      state.contrast = next.contrast;
+      state.integrations = next.integrations;
+      state.overlay = next.overlay;
+      state.engine = next.engine;
+      state.fastFlags = next.fastFlags;
+      state.font = next.font;
+      state.fontScope = next.fontScope;
+      state.customFont = next.customFont;
+      state.deployment = next.deployment;
+      state.profiles = next.profiles;
+      state.activeProfile = next.activeProfile;
+      clearUpdateInfo();
+      initRender();
+      markDirty(true);
+      showSnackbar('已导入配置备份，点击「保存配置」生效');
+    }
 
     document.getElementById('rescanModsBtn').addEventListener('click', () => { void runOperation('scanMods'); });
     document.getElementById('openModsFolderBtn').addEventListener('click', () => { void runOperation('openModsFolder'); });
@@ -4273,6 +4546,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
     // Background images (launcher + launch window)
     bindBackgrounds();
+
+    // Roblox account & friends entry
+    bindAccount();
   }
 
   function openExternalUrl(url) {
@@ -4355,6 +4631,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     setAppLoading(true);
     void tauri.bindEvents().then(() => tauri.hydrate()).then(() => {
       if (state.launcherAutoUpdate !== false) void checkAppUpdate(true);
+      void refreshAccount(true);
     }).catch(showStartupError);
   } else {
     document.getElementById('engineAllowlistStatus').textContent = '网页预览模式。所有界面与配置逻辑均可交互体验，完整安装与启动请在 Windows 桌面版使用。';

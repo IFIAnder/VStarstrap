@@ -364,6 +364,9 @@ fn record(app:&AppHandle,game:&RecentGame,new:bool)->Result<(),String>{
 
 /// Persists one finished session and updates the per-game totals. Totals are
 /// derived from finished sessions so an interrupted session never counts twice.
+/// Sessions in sub-places fold under their universe: the game accumulates the
+/// total, the start place keeps its own main-scene total, and each sub-place
+/// keeps its own scene total and name.
 fn record_history(app:&AppHandle,session:&Session)->Result<(),String>{
     let state=app.state::<RuntimeState>();
     let _guard=lock(&state.config);
@@ -375,25 +378,43 @@ fn record_history(app:&AppHandle,session:&Session)->Result<(),String>{
         .map(|t|t.to_rfc3339())
         .unwrap_or_else(||now.clone());
     let title=session.entry.title.clone();
-    let id=session.entry.id.clone();
+    let place=session.entry.id.clone();
     let region=session.entry.region.clone();
     let letter=session.entry.letter.clone();
+    let universe=session.experience.universe();
+    let place_id=place.parse::<u64>().unwrap_or(0);
+    let is_main=session.experience.root_place().map_or(true,|root|root==place_id);
+    // The place's own name is the scene name for sub-places; the start place
+    // keeps an empty scene name because its parent game title is the same name.
+    let place_name=session.experience.place_name().unwrap_or("").trim().chars().take(96).collect::<String>();
+    let scene=if is_main{String::new()}else{place_name.clone()};
+    let game_id=universe.map(|id|format!("u{id}")).unwrap_or_else(||place.clone());
     let mut config=read_config(app)?;
     let mut history=game_history_from_config(&config);
     history.insert(0,GameHistoryEntry{
-        id:id.clone(),title:title.clone(),started,duration_secs:duration,region,letter:letter.clone(),
+        id:place.clone(),title:title.clone(),started,duration_secs:duration,region,letter:letter.clone(),
+        universe,scene,is_main,
     });
     history.truncate(200);
     let mut stats=game_stats_from_config(&config);
-    match stats.iter_mut().find(|s|s.id==id) {
+    match stats.iter_mut().find(|s|s.id==game_id) {
         Some(stat)=>{
             stat.title=title;
             stat.letter=letter;
             stat.total_secs=stat.total_secs.saturating_add(duration);
             stat.sessions=stat.sessions.saturating_add(1);
-            stat.last_played=now;
+            stat.last_played=now.clone();
+            if is_main { stat.main_secs=stat.main_secs.saturating_add(duration); }
+            add_scene_stat(stat,&place,&place_name,duration,is_main,&now);
         }
-        None=>stats.insert(0,GameStat{id,title,total_secs:duration,sessions:1,last_played:now,letter}),
+        None=>{
+            let mut stat=GameStat{
+                id:game_id,title,total_secs:duration,sessions:1,last_played:now.clone(),letter,
+                main_secs:if is_main{duration}else{0},scenes:Vec::new(),
+            };
+            add_scene_stat(&mut stat,&place,&place_name,duration,is_main,&now);
+            stats.insert(0,stat)
+        }
     }
     stats.sort_by(|a,b|b.last_played.cmp(&a.last_played));
     stats.truncate(200);
@@ -402,6 +423,24 @@ fn record_history(app:&AppHandle,session:&Session)->Result<(),String>{
     write_config(app,&config)?;
     let _=app.emit("vstarstrap:game-history-updated",json!({"history":history,"stats":stats}));
     Ok(())
+}
+
+/// Adds one session to the scene row of a game. The start place is recorded as
+/// the main scene; sub-places are added by their own place id and name.
+fn add_scene_stat(stat:&mut GameStat,place:&str,name:&str,duration:u64,main:bool,now:&str){
+    match stat.scenes.iter_mut().find(|s|s.place==place) {
+        Some(scene)=>{
+            scene.total_secs=scene.total_secs.saturating_add(duration);
+            scene.sessions=scene.sessions.saturating_add(1);
+            scene.last_played=now.to_owned();
+            scene.main|=main;
+            if scene.name.is_empty() && !name.is_empty() { scene.name=name.to_owned(); }
+        }
+        None=>stat.scenes.push(SceneStat{
+            place:place.to_owned(),name:name.to_owned(),total_secs:duration,sessions:1,
+            last_played:now.to_owned(),main,
+        }),
+    }
 }
 
 /// Ends the current session, recording it once. Returns whether one existed.

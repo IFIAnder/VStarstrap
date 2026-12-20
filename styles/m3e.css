@@ -1586,3 +1586,131 @@ body.has-ui-bg .top-bar { background: color-mix(in srgb, var(--sys-surface) 84%,
 }
 
 .two-col > .bg-group { grid-column: 1 / -1; }
+
+/* ---- Roblox account chip & login dialog ---- */
+.account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 190px;
+  height: 40px;
+  padding: 0 12px 0 6px;
+  border: none;
+  border-radius: var(--shape-full);
+  background: var(--sys-surface-container-high);
+  color: var(--sys-on-surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s;
+}
+.account-chip[hidden] { display: none; }
+.account-chip:hover { background: var(--sys-surface-container-highest); }
+.account-avatar {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--sys-surface-container-highest);
+}
+.account-avatar[hidden] { display: none; }
+.account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.account-dialog[open] { width: min(520px, calc(100vw - 48px)); }
+.account-login, .account-profile { display: flex; flex-direction: column; gap: 16px; }
+.account-login[hidden], .account-profile[hidden], .account-login-panel[hidden] { display: none; }
+.account-login-start { display: flex; }
+.account-login-panel { display: flex; flex-direction: column; gap: 14px; }
+.account-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 18px;
+  border-radius: var(--shape-md);
+  background: var(--sys-surface-container-high);
+}
+.account-code-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.account-code-label { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sys-on-surface-variant); }
+.account-code { font-family: var(--font-mono); font-size: 30px; letter-spacing: .18em; line-height: 1.1; color: var(--sys-primary); user-select: all; }
+.account-code-hint { font-size: 12.5px; line-height: 1.5; color: var(--sys-on-surface-variant); }
+.account-qr {
+  width: 132px;
+  height: 132px;
+  flex: none;
+  border-radius: var(--shape-sm);
+  background: #fff;
+  object-fit: contain;
+}
+.account-qr[hidden] { display: none; }
+.account-login-status {
+  min-height: 20px;
+  font-size: 13px;
+  color: var(--sys-on-surface-variant);
+}
+.account-profile-head { display: flex; align-items: center; gap: 16px; }
+.account-profile-avatar {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--sys-surface-container-highest);
+}
+.account-profile-avatar[hidden] { display: none; }
+.account-profile-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.account-profile-copy strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-profile-copy span { font-size: 13px; color: var(--sys-on-surface-variant); }
+
+/* ---- Game history: scenes folded under a game ---- */
+.history-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: var(--shape-full);
+  background: transparent;
+  color: var(--sys-on-surface-variant);
+  cursor: pointer;
+  transition: background 0.16s;
+}
+.history-toggle:hover { background: var(--sys-surface-container-highest); }
+.history-toggle .ico.flipped { transform: rotate(180deg); }
+.history-scenes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 8px 26px;
+  padding-left: 14px;
+  border-left: 2px solid var(--sys-outline-variant);
+}
+.history-scene-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px 10px 12px;
+  border-radius: var(--shape-xs);
+  background: var(--sys-surface-container-low);
+}
+.history-scene-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.history-scene-name { font-size: 13.5px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-tag {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--shape-full);
+  background: var(--sys-secondary-container);
+  color: var(--sys-on-secondary-container);
+}
+.history-tag.subtle { background: var(--sys-surface-container-highest); color: var(--sys-on-surface-variant); }
+@media (max-width: 760px) {
+  .history-scenes { margin-left: 8px; padding-left: 10px; }
+  .account-chip { max-width: 120px; }
+}

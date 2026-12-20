@@ -1,0 +1,848 @@
+//! Roblox account sign-in through the cross-device quick login code (the same
+//! flow as roblox.com/crossdevicelogin/ConfirmCode) and friends / presence
+//! helpers. Only public Roblox endpoints are used; the session cookie is kept
+//! in the app data directory and never sent to the launcher WebView.
+use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use reqwest::blocking::Client;
+use reqwest::header::{ACCEPT, CONTENT_TYPE, COOKIE, SET_COOKIE};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::time::Duration;
+
+const LOGIN_API: &str = "https://apis.roblox.com/auth-token-service/v1/login";
+const AUTH_API: &str = "https://auth.roblox.com";
+const USERS_API: &str = "https://users.roblox.com";
+const FRIENDS_API: &str = "https://friends.roblox.com";
+const PRESENCE_API: &str = "https://presence.roblox.com";
+const GAMES_API: &str = "https://games.roblox.com";
+const THUMB_API: &str = "https://thumbnails.roblox.com";
+const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const MAX_QR_BYTES: usize = 512 * 1024;
+
+/// A login request waiting for the user to confirm the code in the Roblox app.
+#[derive(Clone, Debug)]
+pub(crate) struct PendingLogin {
+    pub code: String,
+    pub private_key: String,
+    pub csrf: Option<String>,
+}
+
+/// The signed-in session. Never serialized to the WebView.
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StoredAccount {
+    /// Full cookie header value, e.g. `.ROBLOSECURITY=...`.
+    pub cookie: String,
+    pub user_id: u64,
+    pub name: String,
+    pub display_name: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountProfile {
+    pub user_id: u64,
+    pub name: String,
+    pub display_name: String,
+    pub avatar_url: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountStatus {
+    pub logged_in: bool,
+    pub profile: Option<AccountProfile>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginStart {
+    pub code: String,
+    /// QR code image as a data URL; empty when the image could not be fetched.
+    pub qr: String,
+    pub expires_in_secs: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginPoll {
+    /// pending | validated | cancelled | expired
+    pub status: String,
+    pub profile: Option<AccountProfile>,
+    pub message: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendCard {
+    pub user_id: u64,
+    pub name: String,
+    pub display_name: String,
+    pub avatar_url: String,
+    /// 0 offline, 1 online, 2 in game, 3 in studio
+    pub presence_type: u8,
+    pub place_id: Option<u64>,
+    pub root_place_id: Option<u64>,
+    pub universe_id: Option<u64>,
+    /// Server instance (job) id, when the friend is playing.
+    pub game_id: Option<String>,
+    pub game_name: String,
+    pub last_online: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendsSnapshot {
+    pub profile: AccountProfile,
+    pub friends: Vec<FriendCard>,
+    pub pinned: Vec<u64>,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Presence {
+    presence_type: u8,
+    place_id: Option<u64>,
+    root_place_id: Option<u64>,
+    universe_id: Option<u64>,
+    game_id: Option<String>,
+    last_location: String,
+    last_online: Option<String>,
+}
+
+fn client() -> Result<Client, String> {
+    Client::builder()
+        .timeout(Duration::from_secs(25))
+        .connect_timeout(Duration::from_secs(12))
+        .user_agent(BROWSER_UA)
+        .build()
+        .map_err(|e| format!("无法初始化网络请求：{e}"))
+}
+
+fn network_error(error: reqwest::Error) -> String {
+    if error.is_timeout() {
+        "连接 Roblox 超时，请检查网络后重试".into()
+    } else {
+        format!("无法连接 Roblox：{error}")
+    }
+}
+
+fn account_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("account.json"))
+}
+
+fn load_account(app: &AppHandle) -> Option<StoredAccount> {
+    let path = account_path(app).ok()?;
+    let raw = fs::read_to_string(path).ok()?;
+    let account: StoredAccount = serde_json::from_str(&raw).ok()?;
+    (!account.cookie.is_empty() && account.user_id > 0).then_some(account)
+}
+
+fn save_account(app: &AppHandle, account: &StoredAccount) -> Result<(), String> {
+    let path = account_path(app)?;
+    let text = serde_json::to_string_pretty(account).map_err(|e| e.to_string())?;
+    write_text_atomic(&path, &format!("{text}\n"))
+}
+
+fn forget_account(app: &AppHandle) -> Result<(), String> {
+    let path = account_path(app)?;
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(io_error(e)),
+    }
+}
+
+/// Pinned friend ids live in the Rust-owned part of the config so the launcher
+/// settings file stays the single source of truth.
+fn pinned_friends(app: &AppHandle) -> Vec<u64> {
+    read_config(app)
+        .ok()
+        .and_then(|config| {
+            config["friendsPinned"]
+                .as_array()
+                .map(|items| items.iter().filter_map(Value::as_u64).collect())
+        })
+        .unwrap_or_default()
+}
+
+fn extract_cookie(set_cookie: &str) -> Option<String> {
+    let marker = ".ROBLOSECURITY=";
+    let start = set_cookie.find(marker)? + marker.len();
+    let rest = &set_cookie[start..];
+    let value = rest.split(';').next()?.trim();
+    (!value.is_empty()).then(|| format!(".ROBLOSECURITY={value}"))
+}
+
+fn request_with_cookie(
+    client: &Client,
+    url: &str,
+    cookie: Option<&str>,
+) -> Result<reqwest::blocking::Response, String> {
+    let mut request = client.get(url).header(ACCEPT, "application/json");
+    if let Some(cookie) = cookie {
+        request = request.header(COOKIE, cookie);
+    }
+    request.send().map_err(network_error)
+}
+
+/// Verifies the stored cookie with the official "who am I" endpoint.
+fn authenticated(client: &Client, account: &StoredAccount) -> Result<Option<Value>, String> {
+    let response = request_with_cookie(client, &format!("{USERS_API}/v1/users/authenticated"), Some(&account.cookie))?;
+    let status = response.status().as_u16();
+    if status == 200 {
+        return Ok(response.json::<Value>().ok());
+    }
+    if matches!(status, 401 | 403) {
+        return Ok(None);
+    }
+    Err(format!("Roblox 返回 HTTP {status}"))
+}
+
+/// Headshot URLs for a list of user ids, in batches the thumbnail API accepts.
+fn avatars(client: &Client, ids: &[u64]) -> HashMap<u64, String> {
+    let mut result = HashMap::new();
+    for chunk in ids.chunks(50) {
+        let joined = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let url = format!("{THUMB_API}/v1/users/avatar-headshot?userIds={joined}&size=150x150&format=Png&isCircular=true");
+        let Ok(response) = client.get(url).send() else { continue };
+        if !response.status().is_success() {
+            continue;
+        }
+        let Ok(body) = response.json::<Value>() else { continue };
+        for item in body["data"].as_array().into_iter().flatten() {
+            if item["state"] != "Completed" {
+                continue;
+            }
+            if let (Some(id), Some(url)) = (item["targetId"].as_u64(), item["imageUrl"].as_str()) {
+                if url.starts_with("https://") && url.len() <= 512 {
+                    result.insert(id, url.to_owned());
+                }
+            }
+        }
+    }
+    result
+}
+
+fn profile_for(client: &Client, account: &StoredAccount) -> AccountProfile {
+    let mut images = avatars(client, &[account.user_id]);
+    AccountProfile {
+        user_id: account.user_id,
+        name: account.name.clone(),
+        display_name: account.display_name.clone(),
+        avatar_url: images.remove(&account.user_id).unwrap_or_default(),
+    }
+}
+
+pub(crate) fn status(app: &AppHandle) -> Result<AccountStatus, String> {
+    let Some(account) = load_account(app) else {
+        return Ok(AccountStatus { logged_in: false, profile: None });
+    };
+    let client = client()?;
+    match authenticated(&client, &account)? {
+        Some(user) => {
+            let _ = user;
+            Ok(AccountStatus { logged_in: true, profile: Some(profile_for(&client, &account)) })
+        }
+        None => {
+            let _ = forget_account(app);
+            Ok(AccountStatus { logged_in: false, profile: None })
+        }
+    }
+}
+
+/// Starts a cross-device quick login: returns the one-time code and its QR.
+pub(crate) fn login_start(app: &AppHandle) -> Result<LoginStart, String> {
+    let client = client()?;
+    let response = client
+        .post(format!("{LOGIN_API}/create"))
+        .header(ACCEPT, "application/json")
+        .send()
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    if status != 200 {
+        return Err(format!("创建快捷登录会话失败（HTTP {status}）"));
+    }
+    let body: Value = response.json().map_err(|e| format!("无法解析登录响应：{e}"))?;
+    let code = body["code"].as_str().unwrap_or_default().trim().to_owned();
+    let private_key = body["privateKey"].as_str().unwrap_or_default().trim().to_owned();
+    let image = body["imagePath"].as_str().unwrap_or_default().to_owned();
+    if code.is_empty() || private_key.is_empty() {
+        return Err("登录响应缺少必要字段".into());
+    }
+    let mut qr = String::new();
+    if !image.is_empty() && image.starts_with('/') {
+        if let Ok(response) = client
+            .get(format!("https://apis.roblox.com/auth-token-service{image}"))
+            .header(ACCEPT, "image/*")
+            .send()
+        {
+            if response.status().is_success() {
+                if let Ok(bytes) = response.bytes() {
+                    if !bytes.is_empty() && bytes.len() <= MAX_QR_BYTES {
+                        qr = format!("data:image/png;base64,{}", STANDARD.encode(&bytes));
+                    }
+                }
+            }
+        }
+    }
+    let state = app.state::<RuntimeState>();
+    *lock(&state.account_login) = Some(PendingLogin { code: code.clone(), private_key, csrf: None });
+    Ok(LoginStart { code, qr, expires_in_secs: 120 })
+}
+
+fn login_poll_once(app: &AppHandle) -> Result<LoginPoll, String> {
+    let state = app.state::<RuntimeState>();
+    let Some(pending) = lock(&state.account_login).clone() else {
+        return Err("登录请求已结束，请重新开始".into());
+    };
+    let client = client()?;
+    let payload = json!({"code": pending.code, "privateKey": pending.private_key}).to_string();
+    let send = |csrf: Option<&str>| -> Result<reqwest::blocking::Response, String> {
+        let mut request = client
+            .post(format!("{LOGIN_API}/status"))
+            .header(CONTENT_TYPE, "application/json");
+        if let Some(token) = csrf {
+            request = request.header("x-csrf-token", token);
+        }
+        request.body(payload.clone()).send().map_err(network_error)
+    };
+    let mut csrf = pending.csrf.clone();
+    let mut response = send(csrf.as_deref())?;
+    if response.status().as_u16() == 403 {
+        // Roblox asks for an XSRF token on the first POST; the header it replies
+        // with is the one the next request (and the final login) must reuse.
+        let token = response
+            .headers()
+            .get("x-csrf-token")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .filter(|token| !token.is_empty());
+        if let Some(token) = token {
+            csrf = Some(token);
+            {
+                let mut guard = lock(&state.account_login);
+                if let Some(entry) = guard.as_mut() {
+                    entry.csrf = csrf.clone();
+                }
+            }
+            response = send(csrf.as_deref())?;
+        }
+    }
+    let status = response.status().as_u16();
+    if status == 400 {
+        *lock(&state.account_login) = None;
+        return Ok(LoginPoll {
+            status: "expired".into(),
+            profile: None,
+            message: Some("登录码已过期，请重新开始登录".into()),
+        });
+    }
+    if status != 200 {
+        return Err(format!("查询登录状态失败（HTTP {status}）"));
+    }
+    let body: Value = response.json().map_err(|e| format!("无法解析登录状态：{e}"))?;
+    let state_text = body["status"].as_str().unwrap_or_default().to_owned();
+    match state_text.as_str() {
+        "Validated" => {
+            let profile = complete_login(app, &client, &pending, csrf.as_deref())?;
+            Ok(LoginPoll { status: "validated".into(), profile: Some(profile), message: None })
+        }
+        "Cancelled" => {
+            *lock(&state.account_login) = None;
+            Ok(LoginPoll {
+                status: "cancelled".into(),
+                profile: None,
+                message: Some("已在 Roblox 端取消登录".into()),
+            })
+        }
+        "Expired" | "TimedOut" => {
+            *lock(&state.account_login) = None;
+            Ok(LoginPoll {
+                status: "expired".into(),
+                profile: None,
+                message: Some("登录码已过期，请重新开始登录".into()),
+            })
+        }
+        _ => {
+            let account = body["accountName"].as_str().filter(|name| !name.is_empty()).map(str::to_owned);
+            let message = account.map(|name| format!("已确认账号 {name}，正在完成登录…"));
+            Ok(LoginPoll { status: "pending".into(), profile: None, message })
+        }
+    }
+}
+
+fn complete_login(
+    app: &AppHandle,
+    client: &Client,
+    pending: &PendingLogin,
+    csrf: Option<&str>,
+) -> Result<AccountProfile, String> {
+    let token = csrf.ok_or_else(|| "缺少登录校验令牌，请重新开始登录".to_string())?;
+    let body = json!({
+        "ctype": "AuthToken",
+        "cvalue": pending.code,
+        "password": pending.private_key,
+    })
+    .to_string();
+    let response = client
+        .post(format!("{AUTH_API}/v2/login"))
+        .header(CONTENT_TYPE, "application/json")
+        .header("x-csrf-token", token)
+        .body(body)
+        .send()
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    let cookie = response
+        .headers()
+        .get_all(SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(extract_cookie);
+    let parsed: Value = response.json().unwrap_or(Value::Null);
+    if status != 200 {
+        let message = parsed["errors"][0]["message"].as_str().unwrap_or_default().to_owned();
+        return Err(if message.is_empty() {
+            format!("登录失败（HTTP {status}）")
+        } else {
+            format!("登录失败：{message}")
+        });
+    }
+    let cookie = cookie.ok_or_else(|| "Roblox 未返回登录凭据".to_string())?;
+    let user = &parsed["user"];
+    let user_id = user["id"].as_u64().ok_or("登录响应缺少用户信息")?;
+    let name = user["name"].as_str().unwrap_or_default().to_owned();
+    let display_name = user["displayName"].as_str().filter(|s| !s.is_empty()).unwrap_or(&name).to_owned();
+    let account = StoredAccount { cookie, user_id, name, display_name };
+    save_account(app, &account)?;
+    *lock(&app.state::<RuntimeState>().account_login) = None;
+    Ok(profile_for(client, &account))
+}
+
+/// One poll of the pending quick login. Called in a loop by the WebView.
+pub(crate) fn login_poll(app: &AppHandle) -> Result<LoginPoll, String> {
+    login_poll_once(app)
+}
+
+/// Cancels a pending quick login so the code cannot be redeemed afterwards.
+pub(crate) fn login_cancel(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<RuntimeState>();
+    let pending = lock(&state.account_login).take();
+    let Some(pending) = pending else { return Ok(()) };
+    if let Ok(client) = client() {
+        let body = json!({"code": pending.code}).to_string();
+        let _ = client
+            .post(format!("{LOGIN_API}/cancel"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(body)
+            .send();
+    }
+    Ok(())
+}
+
+pub(crate) fn logout(app: &AppHandle) -> Result<(), String> {
+    if let Some(account) = load_account(app) {
+        if let Ok(client) = client() {
+            // Roblox requires an XSRF token for the logout POST; the first reply
+            // carries it in the header. Best effort: local sign-out always wins.
+            if let Ok(first) = client
+                .post(format!("{AUTH_API}/v2/logout"))
+                .header(COOKIE, &account.cookie)
+                .send()
+            {
+                if first.status().as_u16() == 403 {
+                    if let Some(token) = first
+                        .headers()
+                        .get("x-csrf-token")
+                        .and_then(|value| value.to_str().ok())
+                        .map(str::to_owned)
+                    {
+                        let _ = client
+                            .post(format!("{AUTH_API}/v2/logout"))
+                            .header(COOKIE, &account.cookie)
+                            .header("x-csrf-token", token)
+                            .send();
+                    }
+                }
+            }
+        }
+    }
+    *lock(&app.state::<RuntimeState>().account_login) = None;
+    forget_account(app)
+}
+
+fn presence(client: &Client, cookie: &str, ids: &[u64]) -> HashMap<u64, Presence> {
+    let mut map = HashMap::new();
+    for chunk in ids.chunks(100) {
+        let body = json!({"userIds": chunk}).to_string();
+        let Ok(response) = client
+            .post(format!("{PRESENCE_API}/v1/presence/users"))
+            .header(COOKIE, cookie)
+            .header(CONTENT_TYPE, "application/json")
+            .body(body)
+            .send()
+        else {
+            continue;
+        };
+        if !response.status().is_success() {
+            continue;
+        }
+        let Ok(parsed) = response.json::<Value>() else { continue };
+        let items = parsed["userPresences"]
+            .as_array()
+            .or_else(|| parsed["presenceResponses"].as_array());
+        for item in items.into_iter().flatten() {
+            let Some(id) = item["userId"].as_u64() else { continue };
+            map.insert(
+                id,
+                Presence {
+                    presence_type: item["userPresenceType"].as_u64().unwrap_or(0) as u8,
+                    place_id: item["placeId"].as_u64().filter(|&value| value != 0),
+                    root_place_id: item["rootPlaceId"].as_u64().filter(|&value| value != 0),
+                    universe_id: item["universeId"].as_u64().filter(|&value| value != 0),
+                    game_id: item["gameId"].as_str().filter(|value| !value.is_empty()).map(str::to_owned),
+                    last_location: item["lastLocation"].as_str().unwrap_or_default().to_owned(),
+                    last_online: item["lastOnline"].as_str().filter(|value| !value.is_empty()).map(str::to_owned),
+                },
+            );
+        }
+    }
+    map
+}
+
+fn game_names(client: &Client, cookie: &str, universes: &[u64]) -> HashMap<u64, String> {
+    let mut map = HashMap::new();
+    for chunk in universes.chunks(50) {
+        let joined = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let Ok(response) = client
+            .get(format!("{GAMES_API}/v1/games?universeIds={joined}"))
+            .header(COOKIE, cookie)
+            .send()
+        else {
+            continue;
+        };
+        if !response.status().is_success() {
+            continue;
+        }
+        let Ok(parsed) = response.json::<Value>() else { continue };
+        for item in parsed["data"].as_array().into_iter().flatten() {
+            if let (Some(id), Some(name)) = (item["id"].as_u64(), item["name"].as_str()) {
+                map.insert(id, name.to_owned());
+            }
+        }
+    }
+    map
+}
+
+pub(crate) fn friends_snapshot(app: &AppHandle) -> Result<FriendsSnapshot, String> {
+    let account = load_account(app).ok_or_else(|| "请先登录 Roblox 账号".to_string())?;
+    let client = client()?;
+    let cookie = account.cookie.as_str();
+    let response = client
+        .get(format!("{FRIENDS_API}/v1/users/{}/friends", account.user_id))
+        .header(COOKIE, cookie)
+        .send()
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    if matches!(status, 401 | 403) {
+        let _ = forget_account(app);
+        return Err("登录已失效，请重新登录 Roblox 账号".into());
+    }
+    if status != 200 {
+        return Err(format!("获取好友列表失败（HTTP {status}）"));
+    }
+    let body: Value = response.json().map_err(|e| format!("无法解析好友列表：{e}"))?;
+    let mut friends: Vec<(u64, String, String)> = Vec::new();
+    for item in body["data"].as_array().into_iter().flatten() {
+        let Some(id) = item["id"].as_u64().filter(|&id| id > 0) else { continue };
+        let name = item["name"].as_str().unwrap_or_default().to_owned();
+        let display_name = item["displayName"].as_str().filter(|value| !value.is_empty()).unwrap_or(&name).to_owned();
+        friends.push((id, name, display_name));
+    }
+    let ids: Vec<u64> = friends.iter().map(|(id, _, _)| *id).collect();
+    let presences = presence(&client, cookie, &ids);
+    let mut universes: Vec<u64> = presences.values().filter_map(|item| item.universe_id).collect();
+    universes.sort_unstable();
+    universes.dedup();
+    let games = game_names(&client, cookie, &universes);
+    let images = avatars(&client, &ids);
+    let pinned = pinned_friends(app);
+    let cards = friends
+        .into_iter()
+        .map(|(id, name, display_name)| {
+            let state = presences.get(&id).cloned().unwrap_or_default();
+            let game_name = state
+                .universe_id
+                .and_then(|universe| games.get(&universe).cloned())
+                .unwrap_or_else(|| state.last_location.clone());
+            FriendCard {
+                user_id: id,
+                name,
+                display_name,
+                avatar_url: images.get(&id).cloned().unwrap_or_default(),
+                presence_type: state.presence_type,
+                place_id: state.place_id,
+                root_place_id: state.root_place_id,
+                universe_id: state.universe_id,
+                game_id: state.game_id,
+                game_name,
+                last_online: state.last_online,
+            }
+        })
+        .collect();
+    Ok(FriendsSnapshot {
+        profile: profile_for(&client, &account),
+        friends: cards,
+        pinned,
+        updated_at: Utc::now().to_rfc3339(),
+    })
+}
+
+pub(crate) fn set_friend_pinned(app: &AppHandle, user_id: u64, pinned: bool) -> Result<Vec<u64>, String> {
+    if user_id == 0 {
+        return Err("好友 ID 无效".into());
+    }
+    let state = app.state::<RuntimeState>();
+    let _guard = lock(&state.config);
+    let mut config = read_config(app)?;
+    let mut list: Vec<u64> = config["friendsPinned"]
+        .as_array()
+        .map(|items| items.iter().filter_map(Value::as_u64).collect())
+        .unwrap_or_default();
+    if pinned {
+        if !list.contains(&user_id) {
+            list.push(user_id);
+        }
+    } else {
+        list.retain(|id| *id != user_id);
+    }
+    list.truncate(200);
+    config["friendsPinned"] = json!(list);
+    config["updatedAt"] = json!(Utc::now().to_rfc3339());
+    write_config(app, &config)?;
+    Ok(list)
+}
+
+/// Launches Player straight into the server a friend is playing in.
+pub(crate) fn friend_join(app: &AppHandle, user_id: u64) -> Result<(), String> {
+    let account = load_account(app).ok_or_else(|| "请先登录 Roblox 账号".to_string())?;
+    let client = client()?;
+    let states = presence(&client, &account.cookie, &[user_id]);
+    let Some(state) = states.get(&user_id) else {
+        return Err("无法获取该好友的在线状态".into());
+    };
+    if state.presence_type != 2 {
+        return Err("该好友当前不在游戏中".into());
+    }
+    let place = state.place_id.ok_or_else(|| "无法获取该好友所在的服务器".to_string())?;
+    let job = state.game_id.clone().filter(|job| valid_job_id(job));
+    let config = read_config(app)?;
+    let inner = app.clone();
+    let state = app.state::<RuntimeState>();
+    lock(&state.launch).begin()?;
+    let result = crate::start_launch(
+        inner,
+        LaunchRequest {
+            mode: "player".into(),
+            config,
+            game_id: Some(place.to_string()),
+            rejoin_job: None,
+            rematch: false,
+            from_protocol: false,
+            job_id: job,
+        },
+    );
+    if result.is_err() {
+        *lock(&state.launch) = super::Phase::Idle;
+    }
+    result
+}
+
+/// Roblox server instance ids are UUIDs; anything else joins the public place.
+pub(crate) fn valid_job_id(job: &str) -> bool {
+    (8..=64).contains(&job.len())
+        && job.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+/// Writes the signed-in account into the Roblox client cookie store so that
+/// the Player and Studio downloaded by VStarstrap start signed in.
+///
+/// `%LOCALAPPDATA%\Roblox\LocalStorage\RobloxCookies.dat` is a JSON file with a
+/// DPAPI (CurrentUser) protected cookie set, e.g.
+/// `{"CookiesVersion":"1","CookiesData":"<base64>"}`; the plaintext is the
+/// client's Netscape-style cookie list where `.ROBLOSECURITY` holds the
+/// session. Roblox's own client rewrites this file on sign-out, so seeding it
+/// right before a launch is the supported way to hand it a session.
+pub(crate) fn seed_client_cookie(app: &AppHandle) -> Result<bool, String> {
+    let Some(account) = load_account(app) else { return Ok(false) };
+    let value = account
+        .cookie
+        .strip_prefix(".ROBLOSECURITY=")
+        .map(str::trim)
+        .unwrap_or_default();
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_graphic()) {
+        return Ok(false);
+    }
+    seed_cookie_value(value)?;
+    Ok(true)
+}
+
+#[cfg(windows)]
+fn seed_cookie_value(value: &str) -> Result<(), String> {
+    let local = std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| "无法定位 Roblox 客户端数据目录".to_string())?;
+    let dir = local.join("Roblox").join("LocalStorage");
+    if !dir.is_dir() {
+        std::fs::create_dir_all(&dir)
+            .map_err(|error| format!("无法创建 Roblox 客户端数据目录：{error}"))?;
+    }
+    let path = dir.join("RobloxCookies.dat");
+    let mut root: Value = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| json!({ "CookiesVersion": "1" }));
+    let key = if root.get("CookiesData").is_some() {
+        "CookiesData"
+    } else if root.get("Cookies").is_some() {
+        "Cookies"
+    } else {
+        "CookiesData"
+    };
+    let plain = match root.get(key).and_then(Value::as_str) {
+        Some(encoded) => {
+            let blob = STANDARD
+                .decode(encoded)
+                .map_err(|_| "Roblox 登录缓存已损坏，无法写入账号".to_string())?;
+            Some(String::from_utf8_lossy(&dpapi::unprotect(&blob)?).into_owned())
+        }
+        None => None,
+    };
+    let updated = match plain {
+        Some(text) => upsert_auth_cookie(&text, value),
+        None => format!("#HttpOnly_.roblox.com\tTRUE\t/\tTRUE\t0\t.ROBLOSECURITY\t{value}\n"),
+    };
+    let blob = dpapi::protect(updated.as_bytes())?;
+    if root.get("CookiesVersion").is_none() && root.get("Version").is_none() {
+        root["CookiesVersion"] = json!("1");
+    }
+    root[key] = json!(STANDARD.encode(blob));
+    let bytes = serde_json::to_vec(&root).map_err(|error| error.to_string())?;
+    let temp = dir.join("RobloxCookies.vstarstrap.tmp");
+    std::fs::write(&temp, bytes).map_err(|error| format!("写入 Roblox 登录缓存失败：{error}"))?;
+    std::fs::rename(&temp, &path).map_err(|error| format!("写入 Roblox 登录缓存失败：{error}"))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn seed_cookie_value(_value: &str) -> Result<(), String> {
+    Err("仅 Windows 支持 Roblox 客户端自动登录".into())
+}
+
+/// Replaces the `.ROBLOSECURITY` value inside a Roblox cookie-set string,
+/// keeping every other cookie (GuestData, rbxas, ...) untouched. The client
+/// stores records separated by `; ` on a single line; a `\n` separated file is
+/// also tolerated because the value always stops at `;`, space or newline.
+fn upsert_auth_cookie(text: &str, value: &str) -> String {
+    let marker = "\t.ROBLOSECURITY\t";
+    if let Some(start) = text.find(marker) {
+        let value_start = start + marker.len();
+        let rest = &text[value_start..];
+        let value_len = rest.find([';', ' ', '\n', '\r']).unwrap_or(rest.len());
+        let mut out = String::with_capacity(text.len() + value.len());
+        out.push_str(&text[..value_start]);
+        out.push_str(value);
+        out.push_str(&text[value_start + value_len..]);
+        return out;
+    }
+    let mut out = text.to_string();
+    if !out.is_empty() {
+        if !out.ends_with(';') {
+            out.push(';');
+        }
+        if !out.ends_with(' ') {
+            out.push(' ');
+        }
+    }
+    out.push_str(&format!("#HttpOnly_.roblox.com\tTRUE\t/\tTRUE\t0\t.ROBLOSECURITY\t{value}"));
+    out
+}
+
+#[cfg(windows)]
+mod dpapi {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    fn run(input: &[u8], protect: bool) -> Result<Vec<u8>, String> {
+        let source = CRYPT_INTEGER_BLOB { cbData: input.len() as u32, pbData: input.as_ptr() as *mut u8 };
+        let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+        // SAFETY: both calls only read `source` for the duration of the call and
+        // write an allocated blob into `output`, which LocalFree releases below.
+        let ok = unsafe {
+            if protect {
+                CryptProtectData(
+                    &source,
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut output,
+                )
+            } else {
+                CryptUnprotectData(
+                    &source,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut output,
+                )
+            }
+        };
+        if ok == 0 || output.pbData.is_null() {
+            let action = if protect { "加密" } else { "解密" };
+            return Err(format!("{action} Roblox 登录缓存失败：{}", std::io::Error::last_os_error()));
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) }.to_vec();
+        unsafe { LocalFree(output.pbData as *mut core::ffi::c_void) };
+        Ok(bytes)
+    }
+
+    pub(super) fn protect(data: &[u8]) -> Result<Vec<u8>, String> {
+        run(data, true)
+    }
+
+    pub(super) fn unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
+        run(data, false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::upsert_auth_cookie;
+
+    #[test]
+    fn replaces_existing_auth_cookie_and_keeps_others() {
+        let text = "#HttpOnly_.roblox.com\tTRUE\t/\tTRUE\t0\t.ROBLOSECURITY\tOLD; #HttpOnly_.roblox.com\tTRUE\t/\tFALSE\t0\tGuestData\tUserID=-1; #HttpOnly_.roblox.com\tTRUE\t/\tTRUE\t0\trbxas\tX";
+        let updated = upsert_auth_cookie(text, "NEW");
+        assert!(updated.contains(".ROBLOSECURITY\tNEW; #HttpOnly_"));
+        assert!(!updated.contains("OLD"));
+        assert!(updated.contains("GuestData\tUserID=-1;"));
+        assert!(updated.contains("rbxas\tX"));
+    }
+
+    #[test]
+    fn appends_auth_cookie_when_missing() {
+        let text = "#HttpOnly_.roblox.com\tTRUE\t/\tFALSE\t0\tGuestData\tUserID=-1;";
+        let updated = upsert_auth_cookie(text, "NEW");
+        assert!(updated.starts_with("#HttpOnly_.roblox.com\tTRUE\t/\tFALSE\t0\tGuestData\tUserID=-1; "));
+        assert!(updated.ends_with(".ROBLOSECURITY\tNEW"));
+        let fresh = upsert_auth_cookie("", "NEW");
+        assert_eq!(fresh, "#HttpOnly_.roblox.com\tTRUE\t/\tTRUE\t0\t.ROBLOSECURITY\tNEW");
+    }
+}
