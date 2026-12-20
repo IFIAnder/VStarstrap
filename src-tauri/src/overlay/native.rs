@@ -34,6 +34,37 @@ const SAVE: i32 = 2;
 // After a minimized player is restored, wait for the game to rebuild its
 // presentation surface before any overlay attaches again.
 const RESTORE_GRACE_MS: u32 = 700;
+// A low-rate tick reconciles the overlay state with the live foreground window.
+// WinEvent delivery can lag or miss a transition while the game is starting;
+// without this tick a stale target would keep the HUD and hotkeys disabled.
+const WATCH_TICK_MS: u32 = 1000;
+// A restore timer that never fired must not keep the overlay disabled forever.
+const RESTORE_STUCK_MS: u64 = 5000;
+
+/// Appends one state-transition line to the overlay diagnostic log so a
+/// "HUD/menu missing" report can be traced after the fact. Only transitions are
+/// written, and the file is capped at a quarter megabyte.
+fn diagnose(app: &AppHandle, line: &str) {
+    use std::io::Write;
+    let Ok(dir) = app.path().app_local_data_dir() else {
+        return;
+    };
+    let path = dir.join("overlay.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 256 * 1024) {
+        let _ = std::fs::remove_file(&path);
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        let _ = writeln!(
+            file,
+            "{} {line}",
+            chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f")
+        );
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Player {
@@ -395,7 +426,10 @@ pub(super) fn start(app: AppHandle) {
         state.thread.store(GetCurrentThreadId(), Ordering::Release);
         let mut settle = 0;
         let mut restoring = 0;
+        let mut restoring_since: Option<std::time::Instant> = None;
         let mut was_minimized = false;
+        let watch = SetTimer(null_mut(), 0, WATCH_TICK_MS, None);
+        let mut last_state = String::new();
         let mut keys = Keys::default();
         let mut target = None;
         let mut hooks = Vec::new();
@@ -411,7 +445,10 @@ pub(super) fn start(app: AppHandle) {
                 WM_TIMER if restoring != 0 && msg.wParam == restoring => {
                     KillTimer(null_mut(), restoring);
                     restoring = 0;
+                    restoring_since = None;
                 }
+                // The watchdog falls through to the full reconciliation below.
+                WM_TIMER if watch != 0 && msg.wParam == watch => (),
                 WM_TIMER if island.timer(msg.wParam) => island.timeout(&app),
                 WM_TIMER if hud.timer(msg.wParam) => {
                     let settled = restoring == 0 && !target.is_some_and(|p: Player| p.minimized());
@@ -468,6 +505,7 @@ pub(super) fn start(app: AppHandle) {
                 if restoring != 0 {
                     KillTimer(null_mut(), restoring);
                     restoring = 0;
+                    restoring_since = None;
                 }
                 target = game;
                 {
@@ -494,7 +532,18 @@ pub(super) fn start(app: AppHandle) {
                 was_minimized = false;
                 if restoring == 0 {
                     restoring = SetTimer(null_mut(), 0, RESTORE_GRACE_MS, None);
+                    restoring_since = Some(std::time::Instant::now());
                 }
+            }
+            // Defensive: a grace timer that never delivered its message must
+            // not keep the overlay disabled for the rest of the session.
+            if restoring != 0
+                && restoring_since
+                    .is_some_and(|at| at.elapsed() >= std::time::Duration::from_millis(RESTORE_STUCK_MS))
+            {
+                KillTimer(null_mut(), restoring);
+                restoring = 0;
+                restoring_since = None;
             }
             let settling = minimized || restoring != 0;
             let eligible =
@@ -502,6 +551,27 @@ pub(super) fn start(app: AppHandle) {
             // Never reserve a shortcut for a merely pending game activation.
             let bind =
                 eligible && (fg == live || in_menu && target.is_some_and(|p| p.window() == live));
+            let state_line = format!(
+                "msg={:#06x} fg={:#x} live={:#x} target={:?} game={} menu={} min={} rest={} was={} elig={} bind={} enabled={} hud={} ready={}",
+                msg.message,
+                fg as usize,
+                live as usize,
+                target.map(|p| p.hwnd),
+                game.is_some(),
+                in_menu,
+                minimized,
+                restoring != 0,
+                was_minimized,
+                eligible,
+                bind,
+                prefs.enabled,
+                prefs.hud,
+                state.ready.load(Ordering::Acquire),
+            );
+            if state_line != last_state {
+                last_state = state_line.clone();
+                diagnose(&app, &state_line);
+            }
             // Start the ring on actual game activation, not on the first menu
             // interaction. Keep a window-only stream across Alt+Tab.
             state.capture.sync(&app, target, bind, &prefs);
@@ -553,6 +623,12 @@ pub(super) fn start(app: AppHandle) {
         }
         if settle != 0 {
             KillTimer(null_mut(), settle);
+        }
+        if restoring != 0 {
+            KillTimer(null_mut(), restoring);
+        }
+        if watch != 0 {
+            KillTimer(null_mut(), watch);
         }
         island.dismiss(&app);
         drawer.discard(&app);

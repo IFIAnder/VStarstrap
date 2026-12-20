@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.4-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.4.3-alpha...v0.4.4-alpha) (2026-12-21)
+
+
+### 修复
+
+* **overlay:** 叠加层在游戏刚启动时偶尔不显示（状态胶囊与 `Alt + F` 菜单同时缺失）的问题：新增每秒一次的看门狗对账，用实时前台窗口重新确认游戏目标，系统事件滞后或丢失时也会在约 1 秒内恢复叠加层与快捷键
+* **overlay:** 恢复宽限计时器未触发时不会再长期停用叠加层（超过 5 秒自动解除）；新增 `overlay.log` 状态变化日志便于后续诊断
+
+
 ## [0.4.3-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.4.2-alpha...v0.4.3-alpha) (2026-12-21)
 
 
