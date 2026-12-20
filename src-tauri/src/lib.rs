@@ -549,13 +549,54 @@ async fn check_app_update(app: AppHandle) -> Result<Value, String> {
     }).await.map_err(|_| "启动器更新意外中断".to_string())?
 }
 
+#[tauri::command]
+async fn list_app_versions(app: AppHandle) -> Result<Value, String> {
+    let current = app.package_info().version.to_string();
+    let versions = tauri::async_runtime::spawn_blocking(move || app_update::list_versions(&current))
+        .await
+        .map_err(|_| "读取启动器版本列表意外中断".to_string())??;
+    Ok(json!({"currentVersion": app.package_info().version.to_string(), "versions": versions}))
+}
+
+#[tauri::command]
+async fn stage_app_update(app: AppHandle, version: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<RuntimeState>();
+        let mut pending = state.update.try_lock().map_err(|_| "正在检查或下载启动器更新")?;
+        let current = app.package_info().version.to_string();
+        let info = app_update::check_version(&current, &version)?;
+        #[cfg(windows)]
+        let managed = installer::managed_launcher()?;
+        #[cfg(not(windows))]
+        let managed = false;
+        if !managed {
+            return Ok(json!({"release": info, "staged": false, "managed": false}));
+        }
+        let dir = data_dir(&app)?;
+        let mut last = None;
+        let verified = info.download(&dir, |percent| {
+            if last.replace(percent) != Some(percent) {
+                let _ = app.emit_to("main", "vstarstrap:app-update-progress",
+                    json!({"percent": percent, "version": info.latest_version}));
+            }
+            Ok(())
+        })?;
+        *pending = Some((info.clone(), verified));
+        Ok(json!({"release": info, "staged": true, "managed": true}))
+    })
+    .await
+    .map_err(|_| "下载启动器更新意外中断".to_string())?
+}
+
 fn apply_pending_update(app: &AppHandle, restart: bool) -> Result<(), String> {
     let state = app.state::<RuntimeState>();
     // Never block shutdown on a network request or run a partial download.
     let mut pending = state.update.try_lock().map_err(|_| "安装包尚未就绪")?;
-    let Some((_, setup)) = pending.as_ref() else {
+    let Some((info, setup)) = pending.as_ref() else {
         return if restart { Err("安装包尚未就绪".into()) } else { Ok(()) };
     };
+    let allow_version_change =
+        !app_update::is_newer(&info.latest_version, &app.package_info().version.to_string());
     let _files = state.files.try_lock().map_err(|_| "正在操作客户端文件，请稍后重试")?;
     let mut phase = lock(&state.launch);
     if *phase != Phase::Idle { return Err("请等待当前任务完成".into()); }
@@ -569,7 +610,7 @@ fn apply_pending_update(app: &AppHandle, restart: bool) -> Result<(), String> {
             return Err("请先结束录制并关闭 Roblox 和 Studio".into());
         }
     }
-    setup.launch_update(restart)?;
+    setup.launch_update(restart, allow_version_change)?;
     *pending = None;
     *phase = Phase::Restarting;
     Ok(())
@@ -620,6 +661,8 @@ pub fn run() {
             game_fonts::read_game_font,
             launch_window::set_launch_region,
             check_app_update,
+            list_app_versions,
+            stage_app_update,
             restart_for_update,
             load_backend_state,
             save_config,

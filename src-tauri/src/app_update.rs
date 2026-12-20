@@ -46,6 +46,8 @@ struct GithubRelease {
     #[serde(default)]
     prerelease: bool,
     #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
     assets: Vec<GithubAsset>,
 }
 
@@ -213,6 +215,7 @@ fn feed_tags(feed: &str) -> Vec<GithubRelease> {
                 tag_name: c[1].to_owned(),
                 draft: false,
                 prerelease: true,
+                published_at: None,
                 assets: vec![],
             })
         })
@@ -243,6 +246,7 @@ fn feed_fallback(client: &Client, current: &str) -> Result<Vec<GithubRelease>, S
         tag_name: tag.clone(),
         draft: false,
         prerelease: true,
+        published_at: None,
         assets: Vec::new(),
     };
     if is_newer(tag, current) {
@@ -317,6 +321,103 @@ pub fn check_latest(current_version: &str) -> Result<UpdateInfo, String> {
         latest_version: latest_version.into(),
         update_available,
         installer,
+    })
+}
+
+/// One entry in the launcher's version picker. Whether an installer exists is
+/// decided by the native resolver, never by the web UI.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppReleaseSummary {
+    pub version: String,
+    pub tag: String,
+    pub prerelease: bool,
+    pub published_at: Option<String>,
+    pub newer: bool,
+    pub older: bool,
+    pub current: bool,
+    pub installer: bool,
+    pub size: Option<u64>,
+}
+
+fn read_checksum(client: &Client, url: &str) -> Result<String, String> {
+    let mut text = String::new();
+    client
+        .get(url)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("下载校验清单失败：{}", e.without_url()))?
+        .take(65537)
+        .read_to_string(&mut text)
+        .map_err(crate::io_error)?;
+    if text.len() > 65536 {
+        return Err("校验清单过大".into());
+    }
+    Ok(text)
+}
+
+pub fn list_versions(current_version: &str) -> Result<Vec<AppReleaseSummary>, String> {
+    let client = http_client(current_version, Duration::from_secs(15))?;
+    let current = parse_version(current_version).ok_or("当前版本号无效")?;
+    let releases = release_list(&client)?;
+    let mut versions: Vec<AppReleaseSummary> = releases
+        .iter()
+        .filter(|r| !r.draft)
+        .filter_map(|r| {
+            let parsed = parse_version(&r.tag_name)?;
+            let version = r.tag_name.trim_start_matches(['v', 'V']).to_owned();
+            let asset = installer_name(&r.tag_name).ok().and_then(|name| {
+                r.assets.iter().find(|a| {
+                    a.name == name
+                        && a.browser_download_url == format!("{ASSET_BASE}/{}/{name}", r.tag_name)
+                })
+            });
+            let (newer, older) = match parsed.cmp_precedence(&current) {
+                std::cmp::Ordering::Greater => (true, false),
+                std::cmp::Ordering::Less => (false, true),
+                std::cmp::Ordering::Equal => (false, false),
+            };
+            Some(AppReleaseSummary {
+                version,
+                tag: r.tag_name.clone(),
+                prerelease: r.prerelease || !parsed.pre.is_empty(),
+                published_at: r.published_at.clone(),
+                newer,
+                older,
+                current: !newer && !older,
+                installer: asset.is_some_and(|a| (1024..=MAX_INSTALLER_BYTES).contains(&a.size)),
+                size: asset.map(|a| a.size),
+            })
+        })
+        .collect();
+    versions.sort_by(|a, b| {
+        match (parse_version(&a.version), parse_version(&b.version)) {
+            (Some(x), Some(y)) => y.cmp_precedence(&x),
+            _ => a.version.cmp(&b.version),
+        }
+    });
+    versions.dedup_by(|a, b| a.version == b.version);
+    Ok(versions)
+}
+
+/// Resolve one exact release the user picked (upgrade, reinstall or downgrade).
+pub fn check_version(current_version: &str, requested: &str) -> Result<UpdateInfo, String> {
+    let wanted = parse_version(requested).ok_or("版本号无效")?;
+    let client = http_client(current_version, Duration::from_secs(15))?;
+    let releases = release_list(&client)?;
+    let release = releases
+        .iter()
+        .filter(|r| !r.draft)
+        .find(|r| parse_version(&r.tag_name) == Some(wanted.clone()))
+        .ok_or_else(|| format!("未找到版本 {requested}"))?;
+    let installer = pick_installer_asset(release, |url| read_checksum(&client, url))?
+        .ok_or_else(|| format!("版本 {} 没有可用的 Windows 安装包", release.tag_name))?;
+    let version = release.tag_name.trim_start_matches(['v', 'V']).to_owned();
+    Ok(UpdateInfo {
+        current_version: current_version.into(),
+        latest_version: version.clone(),
+        update_available: is_newer(&version, current_version),
+        installer: Some(installer),
     })
 }
 
@@ -407,11 +508,14 @@ impl VerifiedInstaller {
         Ok(Command::new(&self.path))
     }
 
-    pub fn launch_update(&self, restart: bool) -> Result<(), String> {
+    pub fn launch_update(&self, restart: bool, allow_version_change: bool) -> Result<(), String> {
         let mut cmd = self.command()?;
         cmd.args(["/S", "/UPDATE"]);
         if restart {
             cmd.arg("/R");
+        }
+        if allow_version_change {
+            cmd.arg("/ALLOWCHANGE");
         }
         cmd.spawn().map_err(|e| format!("无法启动更新程序：{e}"))?;
         Ok(())
@@ -427,6 +531,7 @@ mod tests {
             tag_name: tag.into(),
             draft,
             prerelease,
+            published_at: None,
             assets: vec![],
         }
     }

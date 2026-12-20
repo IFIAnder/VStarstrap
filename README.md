@@ -64,6 +64,20 @@ npm run tauri:build  # 打包 NSIS 安装包
 
 更多配置说明、数据目录与测试命令见 **[docs/GUIDE.md](docs/GUIDE.md)**。
 
+## 代码签名
+
+Windows 主程序、NSIS 安装包（及安装包内的 `ffmpeg.exe`、NSIS 插件与卸载程序）使用自签名代码签名证书 **Ander. Tech** 签名，避免 Windows 以“未知发布者”为由拦截运行。自签名证书只在其已被信任的计算机上显示发布者：其他用户可将 [`certs/ander-tech-codesign.cer`](certs/ander-tech-codesign.cer) 导入“受信任的根证书颁发机构”与“受信任的发布者”（仅在你信任该证书时这样做）。私钥不随仓库分发，也不要提交到仓库。
+
+当本机证书存储（`Cert:\LocalMachine\My` 或 `Cert:\CurrentUser\My`）中存在指纹为 `1824D95CE3B28028086F36F63380DED866FBFF2F` 且带私钥的证书时，`npm run tauri:build` 会通过 Tauri 的 `bundle.windows.signCommand` 自动为各产物签名；证书不存在时自动跳过签名，构建未签名的安装包。脚本会用 `scripts/signtool-shim.rs` 在 `.tools/signtool.exe` 生成一个只实现 `verify` 的 signtool 替身并通过 `TAURI_WINDOWS_SIGNTOOL_PATH` 注入，因此不需要安装 Windows SDK。指纹可用 `VSTARSTRAP_SIGN_THUMBPRINT` 覆盖，时间戳服务可用 `VSTARSTRAP_SIGN_TIMESTAMP` 覆盖。也可手动签名：
+
+```powershell
+npm run sign -- <文件路径> [<文件路径> ...]
+```
+
+Tauri 打包结束后会把 `target/release/vstarstrap.exe` 恢复为未签名的原始文件，签名后的主程序位于安装包内部；校验签名请检查安装包（`Get-AuthenticodeSignature` 应显示 `Valid` 与发布者 `Ander. Tech`）。
+
+若需要让所有用户无需手动信任即显示发布者，需要由公共证书颁发机构（CA）签发的代码签名证书。
+
 ## 来源与致谢
 
 本项目基于 [Flowstrap](https://github.com/Flowstrap/Flowstrap) 修改而来（修改版，非官方），更名为 VStarstrap，并调整了默认配色、补充了场景档案、命令面板与 FastFlags 诊断等扩展功能。原始项目版权归 Flowstrap 贡献者所有。

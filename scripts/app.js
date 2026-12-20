@@ -259,6 +259,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         bar.value = percent;
         document.getElementById('appUpdateStatusLine').textContent = percent >= 100
           ? `正在校验 v${version} 安装包` : `正在下载 v${version} · ${percent}%`;
+        if (appVersionsDialog.open && appUpdateBusy) appVersionsStatus.textContent = percent >= 100
+          ? `正在校验 v${version} 安装包…` : `正在下载 v${version} · ${percent}%`;
       });
       await listen('vstarstrap:recent-games-updated', event => {
         const payload = event.payload || {};
@@ -1006,7 +1008,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       { id: 'action:studio', group: '操作', title: '启动 Roblox Studio', desc: '打开 Studio', icon: 'wrench', run: () => triggerLaunch('studio') },
       { id: 'action:theme', group: '操作', title: state.theme.scheme === 'light' ? '切换到深色模式' : '切换到浅色模式', desc: '快速切换明暗', icon: state.theme.scheme === 'light' ? 'moon' : 'sun', run: () => { state.theme.scheme = state.theme.scheme === 'light' ? 'dark' : 'light'; applyTheme(); markDirty(true); } },
       { id: 'action:json', group: '操作', title: '编辑 FastFlags JSON', desc: '打开 JSON 编辑器', icon: 'code', run: openJsonModal },
-      { id: 'action:update', group: '操作', title: '检查 Player 更新', desc: `当前渠道：${state.deployment.channel}`, icon: 'cloud', run: () => runOperation('checkUpdate', state.deployment.channel) }
+      { id: 'action:update', group: '操作', title: '检查 Player 更新', desc: `当前渠道：${state.deployment.channel}`, icon: 'cloud', run: () => runOperation('checkUpdate', state.deployment.channel) },
+      { id: 'action:versions', group: '操作', title: '选择启动器版本', desc: '升级、降级或重新安装 VStarstrap', icon: 'download', run: openAppVersions }
     );
     for (const profile of BUILTIN_PROFILES) {
       commands.push({ id: `builtin:${profile.id}`, group: '场景', title: `应用内置场景：${profile.title}`, desc: '引擎、集成与录制策略', icon: 'layers', run: () => applyBuiltinProfile(profile.id) });
@@ -1954,6 +1957,109 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     }
   }
 
+  const appVersionsBtn = document.getElementById('appVersionsBtn');
+  const appVersionsDialog = document.getElementById('appVersionsDialog');
+  const appVersionsList = document.getElementById('appVersionsList');
+  const appVersionsStatus = document.getElementById('appVersionsStatus');
+
+  function formatReleaseDate(iso) {
+    if (!iso) return '';
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+  }
+
+  function formatReleaseSize(bytes) {
+    return Number.isFinite(bytes) && bytes > 0 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : '';
+  }
+
+  function setVersionButtonsDisabled(disabled) {
+    appVersionsDialog.querySelectorAll('[data-version-action]').forEach(el => {
+      if (disabled) el.setAttribute('disabled', '');
+      else if (el.dataset.versionInstallable === '1') el.removeAttribute('disabled');
+    });
+  }
+
+  function renderAppVersions(versions) {
+    if (!versions.length) {
+      appVersionsList.innerHTML = '<div class="empty-block"><div class="item-desc">GitHub 上还没有可用的发布版本。</div></div>';
+      return;
+    }
+    appVersionsList.innerHTML = versions.map(item => {
+      const tags = [
+        item.current ? '<span class="version-tag current">当前</span>' : '',
+        item.newer ? '<span class="version-tag newer">新版本</span>' : '',
+        item.older ? '<span class="version-tag older">旧版本</span>' : '',
+        item.prerelease ? '<span class="version-tag pre">预发布</span>' : ''
+      ].join('');
+      const meta = [formatReleaseDate(item.publishedAt), formatReleaseSize(item.size)].filter(Boolean).join(' · ');
+      const label = item.older ? '降级' : item.current ? '重新安装' : '升级';
+      const variant = item.older ? 'outlined' : item.current ? 'tonal' : 'filled';
+      return `<div class="version-row" role="listitem">
+        <div class="version-copy">
+          <div class="version-head"><span class="version-name">v${escapeHTML(item.version)}</span>${tags}</div>
+          <div class="item-desc">${escapeHTML(meta || '发布时间未知')}</div>
+        </div>
+        <m3e-button variant="${variant}" data-version-action="${escapeHTML(item.version)}" data-version-relation="${item.older ? 'older' : item.current ? 'current' : 'newer'}" data-version-installable="${item.installer ? '1' : '0'}"${item.installer ? '' : ' disabled'}>
+          ${item.installer ? label : '无安装包'}
+        </m3e-button>
+      </div>`;
+    }).join('');
+  }
+
+  async function openAppVersions() {
+    if (!isTauri || !state.desktopReady) { showSnackbar('请在 VStarstrap 桌面版中选择版本', 'alert'); return; }
+    if (!appVersionsDialog.open) appVersionsDialog.showModal();
+    appVersionsList.innerHTML = '<div class="empty-block"><div class="item-desc">正在读取版本列表…</div></div>';
+    appVersionsStatus.textContent = '';
+    try {
+      const { versions } = await tauri.call('list_app_versions');
+      renderAppVersions(Array.isArray(versions) ? versions : []);
+    } catch (error) {
+      appVersionsList.innerHTML = '';
+      appVersionsStatus.textContent = `读取版本列表失败：${error?.message || error}`;
+    }
+  }
+
+  async function installSelectedVersion(button) {
+    if (appUpdateBusy || button.hasAttribute('disabled')) return;
+    const version = button.dataset.versionAction;
+    const relation = button.dataset.versionRelation;
+    if (!version) return;
+    if (relation === 'older') {
+      const ok = await confirmAction(`降级到 v${version} 可能导致配置不兼容、功能异常或运行不稳定，确定继续吗？`);
+      if (!ok) return;
+    }
+    appUpdateBusy = true;
+    setVersionButtonsDisabled(true);
+    appVersionsStatus.textContent = `正在获取 v${version} 安装包…`;
+    appStatus.textContent = `正在下载 v${version} 安装包…`;
+    try {
+      const { release, staged, managed } = await tauri.call('stage_app_update', { version });
+      appPill.textContent = `v${release.currentVersion}`;
+      if (staged) {
+        appStatus.textContent = `v${release.latestVersion} 已就绪，退出 VStarstrap 时自动安装。`;
+        appCheck.hidden = true;
+        appRestart.hidden = false;
+        appVersionsDialog.close();
+        showSnackbar(appStatus.textContent, 'checkCircle');
+      } else if (!managed) {
+        appStatus.textContent = '当前副本未通过 VStarstrap 安装程序安装，无法自动切换版本。';
+        appVersionsStatus.textContent = appStatus.textContent;
+        showSnackbar(appStatus.textContent, 'alert');
+      } else {
+        appStatus.textContent = `v${release.latestVersion} 安装包尚未就绪，请稍后重试。`;
+        appVersionsStatus.textContent = appStatus.textContent;
+      }
+    } catch (error) {
+      const message = error?.message || String(error);
+      appStatus.textContent = `切换启动器版本失败：${message}`;
+      appVersionsStatus.textContent = appStatus.textContent;
+    } finally {
+      appUpdateBusy = false;
+      setVersionButtonsDisabled(false);
+    }
+  }
+
   function bindEvents() {
     bindWindowChrome();
     overlay.bind();
@@ -2000,6 +2106,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('checkUpdatePageBtn').addEventListener('click', () => void runOperation('checkUpdate', state.deployment.channel));
     appCheck.addEventListener('click', () => void checkAppUpdate(false));
     appRestart.addEventListener('click', () => void installAppUpdate());
+    appVersionsBtn.addEventListener('click', () => void openAppVersions());
+    appVersionsList.addEventListener('click', event => {
+      const btn = event.target.closest('[data-version-action]');
+      if (btn) void installSelectedVersion(btn);
+    });
 
     // Quick Place ID Join & Pin
     const placeInput = document.getElementById('quickPlaceInput');

@@ -65,6 +65,10 @@ LangString webview2AbortError 0 "请先安装 Microsoft Edge WebView2 运行时�
   ${IfNot} ${Errors}
     StrCpy $1 "$1 --self-update"
   ${EndIf}
+  ${GetOptions} $0 "/ALLOWCHANGE" $2
+  ${IfNot} ${Errors}
+    StrCpy $1 "$1 --allow-version-change"
+  ${EndIf}
   ClearErrors
   ExecWait '"$PLUGINSDIR\VStarstrapInstaller.exe" --vstarstrap-${MODE} "$INSTDIR" $1' $2
   ${If} ${Errors}

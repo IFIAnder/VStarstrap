@@ -7,3 +7,8 @@ test-results/
 *.log
 src-tauri/resources/ffmpeg.exe
 src-tauri/resources/ffmpeg-license.txt
+
+certs/*.pfx
+certs/*.pwd
+certs/*.key
+*.pfx

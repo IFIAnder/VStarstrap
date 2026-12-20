@@ -18,7 +18,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "tauri": "node scripts/run-tauri.js",
     "tauri:dev": "node scripts/run-tauri.js dev",
-    "tauri:build": "node scripts/run-tauri.js build",
+    "tauri:build": "node scripts/build-windows.js",
+    "sign": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-windows.ps1",
     "prepare:ffmpeg": "node scripts/prepare-ffmpeg.js"
   },
   "dependencies": {

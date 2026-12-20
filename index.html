@@ -903,6 +903,10 @@
                 <div class="group-heading">
                   <span>VStarstrap. 启动器更新</span>
                   <div class="heading-actions">
+                    <m3e-button variant="tonal" id="appVersionsBtn">
+                      <span class="ico sm" slot="icon" data-ico="list"></span>
+                      选择版本
+                    </m3e-button>
                     <m3e-button variant="tonal" id="checkAppUpdateBtn">
                       <span class="ico sm" slot="icon" data-ico="refresh"></span>
                       检查启动器更新
@@ -1386,6 +1390,18 @@
         <m3e-button variant="tonal" id="copyJsonBtn">复制</m3e-button>
         <m3e-button variant="filled" id="applyJsonImportBtn">应用导入</m3e-button>
       </div>
+    </dialog>
+
+    <dialog class="modal-dialog version-dialog" id="appVersionsDialog" closedby="any" aria-labelledby="appVersionsTitle">
+      <form method="dialog" class="modal-heading">
+        <h1 id="appVersionsTitle">选择 VStarstrap 版本</h1>
+        <button type="submit" class="modal-close" aria-label="关闭">
+          <span class="ico" data-ico="close"></span>
+        </button>
+      </form>
+      <div class="item-desc" id="appVersionsHint">版本列表来自 GitHub Releases。升级或降级都会下载并校验安装包，退出 VStarstrap 时自动安装。</div>
+      <div class="version-list" id="appVersionsList" role="list" aria-label="可用版本"></div>
+      <div class="version-dialog-status" id="appVersionsStatus" role="status" aria-live="polite"></div>
     </dialog>
 
     <div class="snackbar" id="snackbar" role="status" aria-live="polite">

@@ -128,6 +128,7 @@ impl Setup {
         request: Request,
         job: &Job,
         self_update: bool,
+        allow_version_change: bool,
         send: impl Fn(Progress),
     ) -> Result<PathBuf, String> {
         if self.defaults.uninstall_only && matches!(request, Request::Install { .. }) {
@@ -139,7 +140,8 @@ impl Setup {
         }
         if self_update
             && (self.original.is_none()
-                || !crate::app_update::is_newer(&self.version, &registry::installed_version(HKCU)?))
+                || (!allow_version_change
+                    && !crate::app_update::is_newer(&self.version, &registry::installed_version(HKCU)?)))
         {
             return Err("已安装版本发生变化，已跳过更新".into());
         }
@@ -169,7 +171,7 @@ async fn installer_execute(
     let install = matches!(request, Request::Install { .. });
     let result = tauri::async_runtime::spawn_blocking(move || {
         let job = handle.state::<Job>();
-        handle.state::<Setup>().execute(request, &job, false, |p| {
+        handle.state::<Setup>().execute(request, &job, false, false, |p| {
             let _ = progress.send(p);
         })
     })
@@ -269,6 +271,7 @@ pub(super) fn run(mut context: tauri::Context<tauri::Wry>, uninstall_only: bool)
     let args: Vec<_> = std::env::args_os().skip(2).collect();
     let has = |flag: &str| args.iter().skip(1).any(|s| s == flag);
     let self_update = !uninstall_only && has("--quiet") && has("--self-update");
+    let allow_version_change = has("--allow-version-change");
     let setup = (|| -> Result<Setup, String> {
         let source = std::env::current_exe().map_err(crate::io_error)?;
         let paths = shell::Paths::current(&context.config().identifier)?;
@@ -346,7 +349,7 @@ pub(super) fn run(mut context: tauri::Context<tauri::Wry>, uninstall_only: bool)
             };
             let job = Job::default();
             job.begin()?;
-            let dir = setup.execute(request, &job, self_update, |_| {})?;
+            let dir = setup.execute(request, &job, self_update, allow_version_change, |_| {})?;
             if !uninstall_only && has("--run") {
                 launch(&dir)?;
             }
