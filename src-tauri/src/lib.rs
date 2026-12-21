@@ -4,6 +4,7 @@ mod app_update;
 mod audio_tools;
 mod backgrounds;
 mod deployment;
+mod diagnostics;
 mod discord;
 mod game_fonts;
 mod image_tools;
@@ -176,6 +177,37 @@ pub struct RecentGame {
     pub letter: String,
 }
 
+/// One downsampled point of a session's performance series.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfPoint {
+    /// Seconds since the session began.
+    pub t: u32,
+    #[serde(default)]
+    pub fps: Option<u16>,
+    #[serde(default)]
+    pub ping: Option<u16>,
+}
+
+/// Per-session performance summary derived from FPS / ping samples.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfReport {
+    #[serde(default)]
+    pub avg_fps: Option<u16>,
+    #[serde(default)]
+    pub min_fps: Option<u16>,
+    /// 1% low: average of the slowest 1% frame times, expressed as FPS.
+    #[serde(default)]
+    pub low_fps: Option<u16>,
+    #[serde(default)]
+    pub avg_ping: Option<u16>,
+    #[serde(default)]
+    pub samples: u32,
+    #[serde(default)]
+    pub series: Vec<PerfPoint>,
+}
+
 /// One finished (or replaced) play session, kept in local history.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -196,6 +228,9 @@ pub struct GameHistoryEntry {
     pub scene: String,
     #[serde(default)]
     pub is_main: bool,
+    /// Session performance report (FPS / ping samples), when measured.
+    #[serde(default)]
+    pub performance: Option<PerfReport>,
 }
 
 /// One scene (place) played inside a game, folded under its parent stat.
@@ -268,6 +303,10 @@ pub struct LaunchRequest {
     /// Server instance to join with a game_id (used to follow a friend).
     #[serde(default)]
     pub job_id: Option<String>,
+    /// Safe launch: skip FastFlags, resource packs, custom fonts, frame cap and
+    /// the overlay/HUD for this run, and start with the default argument.
+    #[serde(default)]
+    pub safe: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -356,9 +395,10 @@ fn save_config(app: AppHandle, config: Value) -> Result<(),String> {
     let state=app.state::<RuntimeState>();
     let _guard=lock(&state.config);
     let mut config=normalize_config(config)?;
-    // Play history and pinned friends are written outside the settings form, never by the WebView.
+    // Play history, the last server and pinned friends are written outside the
+    // settings form, never by the WebView.
     let stored=read_config(&app)?;
-    for key in ["recentGames","gameHistory","gameStats","friendsPinned"] {
+    for key in ["recentGames","gameHistory","gameStats","friendsPinned","lastServer"] {
         config[key]=stored[key].clone();
     }
     config["schemaVersion"]=json!(3);
@@ -398,7 +438,12 @@ fn clear_history(app:AppHandle)->Result<(),String> {
     let _guard=lock(&state.config);
     let mut config=read_config(&app)?;
     config["recentGames"]=json!([]);
-    write_config(&app,&config)
+    config["lastServer"]=Value::Null;
+    write_config(&app,&config)?;
+    let _=app.emit("vstarstrap:last-server-updated",Value::Null);
+    drop(_guard);
+    tray::refresh(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -437,8 +482,14 @@ pub(crate) fn start_launch(app:AppHandle,mut request:LaunchRequest)->Result<(),S
             .unwrap_or_else(|_|Err("启动任务意外中断，请重试".into()));
         *lock(&app.state::<RuntimeState>().launch)=Phase::Idle;
         match result {
-            Ok(result)=>{let _=app.emit("vstarstrap:launch-result",result);}
-            Err(error)=>{let _=app.emit("vstarstrap:launch-result",json!({"started":false,"mode":mode,"error":error}));}
+            Ok(result)=>{
+                diagnostics::log_launch(&app,&format!("启动完成：mode={} started={} settings={} 警告={}",result.mode,result.started,result.settings_path.as_deref().unwrap_or("-"),result.warnings.len()));
+                let _=app.emit("vstarstrap:launch-result",result);
+            }
+            Err(error)=>{
+                diagnostics::log_launch(&app,&format!("启动失败：mode={mode} error={error}"));
+                let _=app.emit("vstarstrap:launch-result",json!({"started":false,"mode":mode,"error":error}));
+            }
         }
     });
     Ok(())
@@ -1021,6 +1072,22 @@ fn open_mods_folder(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// One-click support bundle: redacted config, logs, app version and system
+/// information written to a zip, then revealed in Explorer.
+#[tauri::command]
+async fn export_diagnostics(app: AppHandle) -> Result<String, String> {
+    let handle = app.clone();
+    let path = tauri::async_runtime::spawn_blocking(move || diagnostics::export(&handle))
+        .await
+        .map_err(|error| format!("导出诊断包失败：{error}"))??;
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        let _ = Command::new(PathBuf::from(root).join("explorer.exe"))
+            .arg(format!("/select,{path}"))
+            .spawn();
+    }
+    Ok(path)
+}
+
 /// Open a whitelisted external link in the system default browser.
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
@@ -1069,6 +1136,38 @@ async fn account_login_cancel(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 async fn account_logout(app: AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || account::logout(&app)).await.map_err(|e| e.to_string())?
+}
+
+/// Switches to another saved account without signing in again.
+#[tauri::command]
+async fn account_switch(app: AppHandle, user_id: u64) -> Result<account::AccountStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || account::switch_account(&app, user_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Forgets one saved account (the active one falls back to the next).
+#[tauri::command]
+async fn account_remove(app: AppHandle, user_id: u64) -> Result<account::AccountStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || account::remove_account(&app, user_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Pending incoming friend requests for the signed-in account.
+#[tauri::command]
+async fn friend_requests(app: AppHandle) -> Result<Vec<account::FriendRequest>, String> {
+    tauri::async_runtime::spawn_blocking(move || account::friend_requests(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Accepts or declines a friend request.
+#[tauri::command]
+async fn respond_friend_request(app: AppHandle, user_id: u64, accept: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || account::respond_friend_request(&app, user_id, accept))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1383,12 +1482,17 @@ pub fn run() {
             scan_mods,
             import_mod,
             open_mods_folder,
+            export_diagnostics,
             open_url,
             account_status,
             account_login_start,
             account_login_poll,
             account_login_cancel,
             account_logout,
+            account_switch,
+            account_remove,
+            friend_requests,
+            respond_friend_request,
             friends_snapshot,
             set_friend_pinned,
             friend_join,
@@ -1511,10 +1615,13 @@ pub fn run() {
                     .status(200)
                     .header(tauri::http::header::CONTENT_TYPE, mime)
                     .header(tauri::http::header::CACHE_CONTROL, "max-age=31536000, immutable")
+                    // The WebView reads the image to derive a theme color from it.
+                    .header(tauri::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
                     .body(bytes)
                     .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
                 Err(_) => tauri::http::Response::builder()
                     .status(404)
+                    .header(tauri::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
                     .body(Vec::new())
                     .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
             }
@@ -1566,14 +1673,18 @@ fn launch_worker(app:&AppHandle,request:LaunchRequest)->Result<LaunchResult,Stri
     let studio=request.mode=="studio";
     let target=if studio {Target::Studio}else{Target::Player};
     let channel=normalize_channel(config["deployment"]["channel"].as_str().unwrap_or("LIVE"))?;
-    let rejoining=request.rejoin_job.is_some();
+    // Safe launch: no FastFlags, no resource packs or custom fonts, no frame cap
+    // override and no overlay/HUD; the client starts with its default argument.
+    let safe=request.safe;
+    overlay::set_safe_session(app,safe);
+    let rejoining=!safe && request.rejoin_job.is_some();
     let auto=!rejoining && config["deployment"]["autoUpdate"].as_bool()!=Some(false);
     let pinned_key = if studio { "pinnedStudioVersion" } else { "pinnedPlayerVersion" };
     let pinned = deployment::normalize_pinned_version(
         config["deployment"][pinned_key].as_str().unwrap_or_default()
     )?;
     let pinned_opt = (!pinned.is_empty()).then_some(pinned.as_str());
-    let arg=match request.rejoin_job.as_deref() {
+    let arg=if safe { None } else { match request.rejoin_job.as_deref() {
         Some(job)=>Some(overlay::reconnect(app,job,request.rematch)?),
         None if request.from_protocol => protocol::startup()?,
         None=>{
@@ -1584,19 +1695,21 @@ fn launch_worker(app:&AppHandle,request:LaunchRequest)->Result<LaunchResult,Stri
             }
             arg
         }
-    };
+    } };
     let mut warnings=Vec::new();
+    if safe { warnings.push("安全启动：本次未应用 FastFlags、资源包、自定义字体与帧率上限，叠加层与状态胶囊已停用，启动参数使用默认值。".into()); }
     let running=activity::running(target.exe())?;
-    let multi=!rejoining && !studio && (request.mode=="multi" || enabled(config,"multiInstance"));
+    let multi=!safe && !rejoining && !studio && (request.mode=="multi" || enabled(config,"multiInstance"));
     if !running.is_empty() && !multi {return Err(format!("{} 已在运行，请先关闭已有客户端再应用设置",target.exe()));}
-    progress(app,4,if auto {"正在检查 Roblox 版本"}else{"正在查找本地客户端"},&format!("{} · {channel}",target.api()))?;
+    diagnostics::log_launch(app,&format!("启动请求：mode={} channel={} safe={} game={} job={} rejoining={}",request.mode,channel,safe,request.game_id.as_deref().unwrap_or("-"),request.job_id.as_deref().unwrap_or("-"),rejoining));
+    progress(app,4,if safe {"安全启动 · 正在查找本地客户端"}else if auto {"正在检查 Roblox 版本"}else{"正在查找本地客户端"},&format!("{} · {channel}",target.api()))?;
     let mut prepared = tauri::async_runtime::block_on(deployment::prepare(app, target, &channel, auto, pinned_opt, &mut warnings))?;
     let mut retry = running.is_empty() && !prepared.rebuilt;
     let settings_path = loop {
         ensure_not_cancelled(app)?;
         let prior_warnings = warnings.len();
         let path = if running.is_empty() {
-            apply_client_settings(app, target, &channel, &prepared.dir, config, &mut warnings)?
+            apply_client_settings(app, target, &channel, &prepared.dir, config, &mut warnings, safe)?
         } else {
             warnings.push("已有 Player 正在运行，未改写使用中的设置或资源。新窗口由客户端决定是否保留。".into());
             None
@@ -1625,7 +1738,7 @@ fn launch_worker(app:&AppHandle,request:LaunchRequest)->Result<LaunchResult,Stri
             StartOutcome::Broken(reason) => return Err(reason),
         }
     };
-    for item in config["customApps"].as_array().into_iter().flatten().filter(|i|!rejoining && i["enabled"]==true){
+    for item in config["customApps"].as_array().into_iter().flatten().filter(|i|!rejoining && !safe && i["enabled"]==true){
         let path=PathBuf::from(item["path"].as_str().unwrap_or_default());
         if !local_exe(&path) || !path.is_file() || std::env::current_exe().is_ok_and(|p| p==path) {
             warnings.push(format!("跳过无效的联动程序：{}",path.display()));continue;
@@ -1638,21 +1751,31 @@ fn launch_worker(app:&AppHandle,request:LaunchRequest)->Result<LaunchResult,Stri
 }
 
 fn apply_client_settings(app: &AppHandle, target: Target, channel: &str, dir: &Path,
-    config: &Value, warnings: &mut Vec<String>) -> Result<Option<String>, String> {
+    config: &Value, warnings: &mut Vec<String>, safe: bool) -> Result<Option<String>, String> {
     let studio = matches!(target, Target::Studio);
     let (allowed,_)=load_cached_allowlist(app);
     let validation=validate_flags_for_mode(if studio {"studio"}else{"player"},&config["fastFlags"],&allowed);
     warnings.extend(validation.warnings.iter().cloned());
-    progress(app,81,"正在准备客户端设置",&format!("{} 项 FastFlags",object_len(&validation.accepted)))?;
+    // Safe launch: nothing from the settings is written. An empty flag set makes
+    // `resources::flags` restore whatever this launcher managed earlier.
+    let accepted = if safe { json!({}) } else { validation.accepted.clone() };
+    let flags_sub = if safe { "安全启动 · 不应用 FastFlags".to_string() } else { format!("{} 项 FastFlags", object_len(&accepted)) };
+    progress(app,81,"正在准备客户端设置",&flags_sub)?;
     let data=data_dir(app)?;
     let backup=data.join("backups").join(target.api()).join(channel).join(dir.file_name().ok_or("版本目录无效")?);
-    let settings_path=resources::flags(dir,&backup,&validation.accepted)?;
+    let settings_path=resources::flags(dir,&backup,&accepted)?;
     if !studio {
         ensure_not_cancelled(app)?;
-        progress(app,87,"正在应用资源包与字体",game_fonts::display_name(config))?;
-        warnings.extend(resources::apply(&mods_root(app)?,&data.join("fonts"),dir,&backup,config,&||ensure_not_cancelled(app))?);
+        let resources_sub = if safe { "安全启动 · 跳过资源包与自定义字体".to_string() } else { game_fonts::display_name(config).to_string() };
+        progress(app,87,"正在应用资源包与字体",&resources_sub)?;
+        // Safe launch passes a config that selects no mods and the default font,
+        // so `resources::apply` restores any previously applied overlay and adds
+        // nothing new.
+        let safe_config = json!({"mods": [], "font": "Builder Sans", "fontScope": "all", "customFont": Value::Null});
+        let resources_config = if safe { &safe_config } else { config };
+        warnings.extend(resources::apply(&mods_root(app)?,&data.join("fonts"),dir,&backup,resources_config,&||ensure_not_cancelled(app))?);
         ensure_not_cancelled(app)?;
-        let fps=config["engine"]["fps"].as_u64().unwrap_or_default();
+        let fps=if safe {0} else {config["engine"]["fps"].as_u64().unwrap_or_default()};
         if let Some(root)=roblox_root(){
             if let Err(error)=resources::fps(&root.join("GlobalBasicSettings_13.xml"),&data.join("original-fps.json"),fps){warnings.push(error);}
         }
@@ -1728,7 +1851,8 @@ pub(crate) fn default_config() -> Value {
             "scheme": "dark",
             "variant": "vibrant",
             "expressiveMotion": true,
-            "splashStyle": "m3e"
+            "splashStyle": "m3e",
+            "followSystem": false
         },
         "overlay": overlay::Preferences::default(),
         "integrations": {
@@ -1758,6 +1882,7 @@ pub(crate) fn default_config() -> Value {
         "recentGames": [],
         "gameHistory": [],
         "gameStats": [],
+        "lastServer": null,
         "friendsPinned": [],
         "trayIcon": true,
         "friendsNotify": true,
@@ -1833,7 +1958,18 @@ fn normalize_config(mut cfg:Value)->Result<Value,String>{
     if !theme["color"].as_str().and_then(|s|s.strip_prefix('#')).is_some_and(|s|s.len()==6 && s.bytes().all(|b|b.is_ascii_hexdigit()))
         || !matches!(theme["scheme"].as_str(),Some("dark"|"light"))
         || !matches!(theme["variant"].as_str(),Some("tonal-spot"|"vibrant"|"expressive"|"monochrome"))
-        || !matches!(theme["splashStyle"].as_str(),Some("m3e"|"fluent"|"vista"|"minimal")) {return Err("外观配置无效".into());}
+        || !matches!(theme["splashStyle"].as_str(),Some("m3e"|"fluent"|"vista"|"minimal"))
+        || !theme["followSystem"].is_boolean() {return Err("外观配置无效".into());}
+    match &cfg["lastServer"] {
+        Value::Null => {}
+        Value::Object(entry) => {
+            let valid_place = entry["placeId"].as_str().is_some_and(|id| !id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_digit()));
+            let valid_job = entry["jobId"].as_str().is_some_and(|job| job.is_empty() || ((8..=64).contains(&job.len()) && job.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')));
+            let valid_title = entry["title"].as_str().is_some_and(|title| title.len() <= 200);
+            if !valid_place || !valid_job || !valid_title { return Err("配置项 lastServer 格式错误".into()); }
+        }
+        _ => return Err("配置项 lastServer 格式错误".into()),
+    }
     for key in ["activityTracking","serverLocation","discordRpc","discordJoin","multiInstance"] {
         if !cfg["integrations"][key].is_boolean(){return Err(format!("集成开关 {key} 格式错误"));}
     }

@@ -53,6 +53,30 @@ pub struct AccountProfile {
 pub struct AccountStatus {
     pub logged_in: bool,
     pub profile: Option<AccountProfile>,
+    /// Every saved account (for the switcher); never contains cookies.
+    pub accounts: Vec<AccountSummary>,
+}
+
+/// One saved account as shown in the account switcher.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountSummary {
+    pub user_id: u64,
+    pub name: String,
+    pub display_name: String,
+    pub avatar_url: String,
+    pub active: bool,
+}
+
+/// An incoming friend request waiting for accept / decline.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendRequest {
+    pub user_id: u64,
+    pub name: String,
+    pub display_name: String,
+    pub avatar_url: String,
+    pub sent_at: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -130,31 +154,242 @@ fn network_error(error: reqwest::Error) -> String {
     }
 }
 
+// ---- Account store: several Roblox accounts, cookies encrypted at rest ----
+
+/// Prefix of a DPAPI-protected cookie (base64 of the protected bytes).
+const SECRET_DPAPI: &str = "dpapi:";
+/// Prefix used only when no DPAPI is available (non-Windows builds).
+const SECRET_PLAIN: &str = "plain:";
+
+/// One saved account. The cookie is encrypted with DPAPI (CurrentUser) on
+/// Windows, so `account.json` never holds a readable session token; the
+/// plaintext only exists in memory while the app is running.
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct AccountRecord {
+    pub user_id: u64,
+    pub name: String,
+    pub display_name: String,
+    #[serde(default)]
+    pub avatar_url: String,
+    /// Protected `.ROBLOSECURITY=...` cookie header value.
+    #[serde(default)]
+    pub cookie: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct AccountStore {
+    #[serde(default)]
+    version: u32,
+    #[serde(default)]
+    active: u64,
+    #[serde(default)]
+    accounts: Vec<AccountRecord>,
+}
+
 fn account_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("account.json"))
 }
 
-fn load_account(app: &AppHandle) -> Option<StoredAccount> {
-    let path = account_path(app).ok()?;
-    let raw = fs::read_to_string(path).ok()?;
-    let account: StoredAccount = serde_json::from_str(&raw).ok()?;
-    (!account.cookie.is_empty() && account.user_id > 0).then_some(account)
+#[cfg(windows)]
+fn protect_secret(value: &str) -> Result<String, String> {
+    let bytes = dpapi::protect(value.as_bytes())?;
+    Ok(format!("{SECRET_DPAPI}{}", STANDARD.encode(bytes)))
 }
 
-fn save_account(app: &AppHandle, account: &StoredAccount) -> Result<(), String> {
+#[cfg(not(windows))]
+fn protect_secret(value: &str) -> Result<String, String> {
+    Ok(format!("{SECRET_PLAIN}{}", STANDARD.encode(value)))
+}
+
+fn reveal_secret(stored: &str) -> Result<String, String> {
+    if let Some(encoded) = stored.strip_prefix(SECRET_DPAPI) {
+        let bytes = STANDARD.decode(encoded).map_err(|error| format!("无法读取账号凭据：{error}"))?;
+        #[cfg(windows)]
+        {
+            let plain = dpapi::unprotect(&bytes)?;
+            return String::from_utf8(plain).map_err(|error| format!("无法读取账号凭据：{error}"));
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = bytes;
+            return Err("仅 Windows 支持读取加密的账号凭据".into());
+        }
+    }
+    if let Some(encoded) = stored.strip_prefix(SECRET_PLAIN) {
+        let bytes = STANDARD.decode(encoded).map_err(|error| format!("无法读取账号凭据：{error}"))?;
+        return String::from_utf8(bytes).map_err(|error| format!("无法读取账号凭据：{error}"));
+    }
+    // Legacy plaintext cookie written by versions before the encrypted store.
+    Ok(stored.to_owned())
+}
+
+fn load_store(app: &AppHandle) -> AccountStore {
+    let Ok(path) = account_path(app) else { return AccountStore::default() };
+    let Ok(raw) = fs::read_to_string(path) else { return AccountStore::default() };
+    let Ok(value) = serde_json::from_str::<Value>(&raw) else { return AccountStore::default() };
+    if value.get("accounts").is_some() {
+        let Ok(mut store) = serde_json::from_value::<AccountStore>(value) else { return AccountStore::default() };
+        if !store.accounts.iter().any(|item| item.user_id == store.active) {
+            store.active = store.accounts.first().map(|item| item.user_id).unwrap_or(0);
+        }
+        return store;
+    }
+    // Legacy single-account layout: `{cookie, userId, name, displayName}`.
+    let Ok(legacy) = serde_json::from_value::<StoredAccount>(value) else { return AccountStore::default() };
+    if legacy.cookie.is_empty() || legacy.user_id == 0 {
+        return AccountStore::default();
+    }
+    let record = AccountRecord {
+        user_id: legacy.user_id,
+        name: legacy.name.clone(),
+        display_name: legacy.display_name.clone(),
+        avatar_url: String::new(),
+        cookie: protect_secret(&legacy.cookie).unwrap_or_else(|_| legacy.cookie.clone()),
+    };
+    let store = AccountStore { version: 2, active: legacy.user_id, accounts: vec![record] };
+    // Re-save right away so the plaintext cookie is replaced by the protected one.
+    let _ = save_store(app, &store);
+    store
+}
+
+fn save_store(app: &AppHandle, store: &AccountStore) -> Result<(), String> {
     let path = account_path(app)?;
-    let text = serde_json::to_string_pretty(account).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(store).map_err(|error| error.to_string())?;
     write_text_atomic(&path, &format!("{text}\n"))
 }
 
+fn load_account(app: &AppHandle) -> Option<StoredAccount> {
+    let store = load_store(app);
+    let record = store
+        .accounts
+        .iter()
+        .find(|item| item.user_id == store.active)
+        .or_else(|| store.accounts.first())?;
+    let cookie = reveal_secret(&record.cookie).ok()?;
+    (!cookie.is_empty() && record.user_id > 0).then(|| StoredAccount {
+        cookie,
+        user_id: record.user_id,
+        name: record.name.clone(),
+        display_name: record.display_name.clone(),
+    })
+}
+
+fn save_account(app: &AppHandle, account: &StoredAccount) -> Result<(), String> {
+    let mut store = load_store(app);
+    let protected = protect_secret(&account.cookie)?;
+    let avatar = store
+        .accounts
+        .iter()
+        .find(|item| item.user_id == account.user_id)
+        .map(|item| item.avatar_url.clone())
+        .unwrap_or_default();
+    let record = AccountRecord {
+        user_id: account.user_id,
+        name: account.name.clone(),
+        display_name: account.display_name.clone(),
+        avatar_url: avatar,
+        cookie: protected,
+    };
+    if let Some(existing) = store.accounts.iter_mut().find(|item| item.user_id == account.user_id) {
+        *existing = record;
+    } else {
+        store.accounts.insert(0, record);
+    }
+    store.accounts.truncate(10);
+    store.active = account.user_id;
+    store.version = 2;
+    save_store(app, &store)
+}
+
+/// Removes the active account (sign-out) and falls back to the next saved one.
 fn forget_account(app: &AppHandle) -> Result<(), String> {
     remove_friends_cache(app);
-    let path = account_path(app)?;
-    match fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(io_error(e)),
+    let mut store = load_store(app);
+    let active = store.active;
+    store.accounts.retain(|item| item.user_id != active);
+    store.active = store.accounts.first().map(|item| item.user_id).unwrap_or(0);
+    if store.accounts.is_empty() {
+        let path = account_path(app)?;
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(io_error(error)),
+        }
+    } else {
+        save_store(app, &store)
     }
+}
+
+fn account_list(app: &AppHandle) -> Vec<AccountSummary> {
+    let store = load_store(app);
+    store
+        .accounts
+        .iter()
+        .map(|item| AccountSummary {
+            user_id: item.user_id,
+            name: item.name.clone(),
+            display_name: item.display_name.clone(),
+            avatar_url: item.avatar_url.clone(),
+            active: item.user_id == store.active,
+        })
+        .collect()
+}
+
+/// Remembers the avatar URL of an account so the switcher can draw it without
+/// another network round-trip.
+fn remember_avatar(app: &AppHandle, profile: &AccountProfile) {
+    if profile.avatar_url.is_empty() {
+        return;
+    }
+    let mut store = load_store(app);
+    if let Some(record) = store.accounts.iter_mut().find(|item| item.user_id == profile.user_id) {
+        if record.avatar_url != profile.avatar_url {
+            record.avatar_url = profile.avatar_url.clone();
+            let _ = save_store(app, &store);
+        }
+    }
+}
+
+/// Switches the active account without signing in again.
+pub(crate) fn switch_account(app: &AppHandle, user_id: u64) -> Result<AccountStatus, String> {
+    let mut store = load_store(app);
+    if !store.accounts.iter().any(|item| item.user_id == user_id) {
+        return Err("没有保存这个 Roblox 账号".into());
+    }
+    store.active = user_id;
+    save_store(app, &store)?;
+    remove_friends_cache(app);
+    *lock(&app.state::<RuntimeState>().account_login) = None;
+    status(app)
+}
+
+/// Forgets a saved account; if it was active the next one becomes active.
+pub(crate) fn remove_account(app: &AppHandle, user_id: u64) -> Result<AccountStatus, String> {
+    if user_id == 0 {
+        return Err("账号 ID 无效".into());
+    }
+    let mut store = load_store(app);
+    store.accounts.retain(|item| item.user_id != user_id);
+    if store.active == user_id || !store.accounts.iter().any(|item| item.user_id == store.active) {
+        store.active = store.accounts.first().map(|item| item.user_id).unwrap_or(0);
+    }
+    if store.accounts.is_empty() {
+        let path = account_path(app)?;
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(io_error(error)),
+        }
+    } else {
+        save_store(app, &store)?;
+    }
+    remove_friends_cache(app);
+    if store.active != user_id {
+        *lock(&app.state::<RuntimeState>().account_login) = None;
+    }
+    status(app)
 }
 
 fn friends_cache_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -289,17 +524,18 @@ fn profile_for(client: &Client, account: &StoredAccount) -> AccountProfile {
 
 pub(crate) fn status(app: &AppHandle) -> Result<AccountStatus, String> {
     let Some(account) = load_account(app) else {
-        return Ok(AccountStatus { logged_in: false, profile: None });
+        return Ok(AccountStatus { logged_in: false, profile: None, accounts: account_list(app) });
     };
     let client = client()?;
     match authenticated(&client, &account)? {
-        Some(user) => {
-            let _ = user;
-            Ok(AccountStatus { logged_in: true, profile: Some(profile_for(&client, &account)) })
+        Some(_user) => {
+            let profile = profile_for(&client, &account);
+            remember_avatar(app, &profile);
+            Ok(AccountStatus { logged_in: true, profile: Some(profile), accounts: account_list(app) })
         }
         None => {
             let _ = forget_account(app);
-            Ok(AccountStatus { logged_in: false, profile: None })
+            Ok(AccountStatus { logged_in: false, profile: None, accounts: account_list(app) })
         }
     }
 }
@@ -469,7 +705,9 @@ fn complete_login(
     let account = StoredAccount { cookie, user_id, name, display_name };
     save_account(app, &account)?;
     *lock(&app.state::<RuntimeState>().account_login) = None;
-    Ok(profile_for(client, &account))
+    let profile = profile_for(client, &account);
+    remember_avatar(app, &profile);
+    Ok(profile)
 }
 
 /// One poll of the pending quick login. Called in a loop by the WebView.
@@ -904,6 +1142,113 @@ pub(crate) fn set_friend_pinned(app: &AppHandle, user_id: u64, pinned: bool) -> 
     Ok(list)
 }
 
+/// Incoming friend requests (`GET /v1/my/friends/requests`, the endpoint the
+/// Roblox web app uses; `/v1/users/{id}/friend-requests` no longer exists).
+pub(crate) fn friend_requests(app: &AppHandle) -> Result<Vec<FriendRequest>, String> {
+    let account = load_account(app).ok_or_else(|| "请先登录 Roblox 账号".to_string())?;
+    let client = client()?;
+    let response = client
+        .get(format!("{FRIENDS_API}/v1/my/friends/requests?limit=50"))
+        .header(COOKIE, &account.cookie)
+        .header(ACCEPT, "application/json")
+        .send()
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    let parsed: Value = response.json().unwrap_or(Value::Null);
+    if status == 403 {
+        let message = parsed["message"].as_str().unwrap_or_default();
+        return Err(if message.contains("unavailable in your country") {
+            "Roblox 好友请求接口在当前网络/地区不可用".into()
+        } else {
+            format!("获取好友请求失败（HTTP {status}）")
+        });
+    }
+    if status != 200 {
+        let message = parsed["errors"][0]["message"].as_str().unwrap_or_default();
+        return Err(if message.is_empty() {
+            format!("获取好友请求失败（HTTP {status}）")
+        } else {
+            format!("获取好友请求失败：{message}")
+        });
+    }
+    let mut requests = Vec::new();
+    let mut ids = Vec::new();
+    for item in parsed["data"].as_array().into_iter().flatten() {
+        let info = &item["friendRequest"];
+        // The top-level fields describe the sender; `friendRequest.senderId`
+        // is authoritative for accept/decline.
+        let user_id = info["senderId"].as_u64().or_else(|| item["id"].as_u64()).unwrap_or(0);
+        if user_id == 0 {
+            continue;
+        }
+        let name = item["name"].as_str().unwrap_or_default().to_owned();
+        let display_name = item["displayName"].as_str().filter(|value| !value.is_empty()).unwrap_or(&name).to_owned();
+        requests.push(FriendRequest {
+            user_id,
+            name,
+            display_name,
+            avatar_url: String::new(),
+            sent_at: info["sentAt"].as_str().unwrap_or_default().to_owned(),
+        });
+        ids.push(user_id);
+    }
+    if !ids.is_empty() {
+        let images = avatars(&client, &ids);
+        for request in &mut requests {
+            request.avatar_url = images.get(&request.user_id).cloned().unwrap_or_default();
+        }
+    }
+    Ok(requests)
+}
+
+/// Accepts or declines a friend request. Roblox wants an XSRF token on the
+/// POST; the first 403 reply carries it in the `x-csrf-token` header.
+pub(crate) fn respond_friend_request(app: &AppHandle, user_id: u64, accept: bool) -> Result<(), String> {
+    if user_id == 0 {
+        return Err("好友请求无效".into());
+    }
+    let account = load_account(app).ok_or_else(|| "请先登录 Roblox 账号".to_string())?;
+    let client = client()?;
+    let action = if accept { "accept-friend-request" } else { "decline-friend-request" };
+    let url = format!("{FRIENDS_API}/v1/users/{user_id}/{action}");
+    let mut token: Option<String> = None;
+    for attempt in 0..2 {
+        let mut request = client.post(&url).header(COOKIE, &account.cookie);
+        if let Some(value) = &token {
+            request = request.header("x-csrf-token", value);
+        }
+        let response = request.send().map_err(network_error)?;
+        let status = response.status().as_u16();
+        if status == 403 && attempt == 0 {
+            token = response
+                .headers()
+                .get("x-csrf-token")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned)
+                .filter(|value| !value.is_empty());
+            if token.is_some() {
+                continue;
+            }
+        }
+        if status == 200 || status == 204 {
+            // Accepting changes the friends list; drop the cache so it refreshes.
+            remove_friends_cache(app);
+            return Ok(());
+        }
+        let parsed: Value = response.json().unwrap_or(Value::Null);
+        let message = parsed["errors"][0]["message"]
+            .as_str()
+            .or_else(|| parsed["message"].as_str())
+            .unwrap_or_default();
+        return Err(if message.is_empty() {
+            format!("处理好友请求失败（HTTP {status}）")
+        } else {
+            format!("处理好友请求失败：{message}")
+        });
+    }
+    Err("处理好友请求失败：缺少校验令牌".into())
+}
+
 /// Launches Player straight into the server a friend is playing in.
 pub(crate) fn friend_join(app: &AppHandle, user_id: u64) -> Result<(), String> {
     let account = load_account(app).ok_or_else(|| "请先登录 Roblox 账号".to_string())?;
@@ -943,6 +1288,7 @@ pub(crate) fn friend_join(app: &AppHandle, user_id: u64) -> Result<(), String> {
             rematch: false,
             from_protocol: false,
             job_id: job,
+            safe: false,
         },
     );
     if result.is_err() {

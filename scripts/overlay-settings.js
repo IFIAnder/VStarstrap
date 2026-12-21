@@ -72,7 +72,7 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
     await theme.updateComplete;
     const roles = ['surface', 'surface-container-high', 'on-surface', 'primary', 'error', 'on-error'];
     const hud = Object.fromEntries(roles.map(role => [role, window.VStarstrapMonet.readComputedHex(theme, '--sys-' + role)]));
-    const args = { prefs: effective, theme: { ...model.theme, contrast: model.contrast, hud } };
+    const args = { prefs: effective, theme: { ...model.theme, scheme: model.theme.followSystem ? (window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : model.theme.scheme, contrast: model.contrast, hud } };
     const next = JSON.stringify(args);
     if (next === lastSent) return;
     lastSent = next;

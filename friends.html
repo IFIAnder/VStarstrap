@@ -55,6 +55,13 @@
       <div class="friends-note" id="friendsNote" role="status" aria-live="polite" hidden></div>
 
       <div class="friends-scroll" id="friendsScroll">
+        <section class="friends-group" id="friendsRequestsGroup" aria-labelledby="friendsRequestsTitle" hidden>
+          <div class="friends-group-head">
+            <h2 class="friends-group-title" id="friendsRequestsTitle"><span class="friends-group-count" id="friendsRequestsCount"></span>好友请求</h2>
+            <button type="button" class="friends-group-toggle" data-friends-collapse="Requests" aria-expanded="true" aria-label="折叠好友请求"><span class="ico sm" data-ico="minus"></span></button>
+          </div>
+          <div class="friends-cards" id="friendsRequestsList"></div>
+        </section>
         <section class="friends-group" id="friendsPinnedGroup" aria-labelledby="friendsPinnedTitle" hidden>
           <div class="friends-group-head">
             <h2 class="friends-group-title" id="friendsPinnedTitle"><span class="friends-group-count" id="friendsPinnedCount"></span>置顶</h2>

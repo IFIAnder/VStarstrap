@@ -474,6 +474,11 @@ pub(super) fn start(app: AppHandle) {
             }
             let mut prefs = lock(&state.settings).prefs.clone();
             prefs.enabled &= state.ready.load(Ordering::Acquire);
+            // Safe launch: no overlay, status pill or hotkeys for this run.
+            if state.safe.load(Ordering::Acquire) {
+                prefs.enabled = false;
+                prefs.hud = false;
+            }
             // At EVENT_SYSTEM_FOREGROUND delivery GetForegroundWindow can still
             // report the previous owner. Use the ordered event, and recheck
             // the live owner for every WM_HOTKEY and every IPC command.

@@ -359,7 +359,27 @@ fn record(app:&AppHandle,game:&RecentGame,new:bool)->Result<(),String>{
     config["recentGames"]=json!(games);
     write_config(app,&config)?;
     let _=app.emit("vstarstrap:recent-games-updated",json!({"games":games}));
+    let tray_app=app.clone();
+    let _=thread::spawn(move || crate::tray::refresh(&tray_app));
     Ok(())
+}
+
+/// Remembers the last server joined (place + instance) so the launch menu can
+/// rejoin it quickly, even after the client has been closed.
+fn save_last_server(app:&AppHandle,place:&str,job:&str,title:&str){
+    let state=app.state::<RuntimeState>();
+    let _guard=lock(&state.config);
+    let Ok(mut config)=read_config(app) else {return;};
+    let title:String=title.chars().take(120).collect();
+    let same=config["lastServer"]["placeId"].as_str()==Some(place)
+        && config["lastServer"]["jobId"].as_str()==Some(job)
+        && config["lastServer"]["title"].as_str()==Some(title.as_str());
+    if same {return;}
+    let entry=json!({"placeId":place,"jobId":job,"title":title,"updatedAt":Utc::now().to_rfc3339()});
+    config["lastServer"]=entry.clone();
+    if write_config(app,&config).is_ok() {
+        let _=app.emit("vstarstrap:last-server-updated",entry);
+    }
 }
 
 /// Persists one finished session and updates the per-game totals. Totals are
@@ -393,7 +413,7 @@ fn record_history(app:&AppHandle,session:&Session)->Result<(),String>{
     let mut history=game_history_from_config(&config);
     history.insert(0,GameHistoryEntry{
         id:place.clone(),title:title.clone(),started,duration_secs:duration,region,letter:letter.clone(),
-        universe,scene,is_main,
+        universe,scene,is_main,performance:perf_report(&session.perf),
     });
     history.truncate(200);
     let mut stats=game_stats_from_config(&config);
@@ -443,6 +463,47 @@ fn add_scene_stat(stat:&mut GameStat,place:&str,name:&str,duration:u64,main:bool
     }
 }
 
+/// Builds the per-session performance report: mean / minimum / 1% low FPS,
+/// mean ping and a downsampled series for the history chart. Readings come from
+/// the same opt-in Player log tail the overlay uses (one sample per tick).
+fn perf_report(samples:&[(f64,Option<u16>,Option<u16>)])->Option<PerfReport>{
+    let fps:Vec<u16>=samples.iter().filter_map(|(_,fps,_)|*fps).collect();
+    let pings:Vec<u16>=samples.iter().filter_map(|(_,_,ping)|*ping).collect();
+    if fps.is_empty() && pings.is_empty() {return None;}
+    let avg_fps=(!fps.is_empty()).then(||mean_u16(&fps));
+    let min_fps=fps.iter().copied().min();
+    // 1% low: average of the slowest 1% of the per-tick FPS samples.
+    let low_fps=if fps.is_empty(){None}else{
+        let mut sorted=fps.clone();
+        sorted.sort_unstable();
+        let count=(((sorted.len() as f64)*0.01).ceil() as usize).clamp(1,sorted.len());
+        Some(mean_u16(&sorted[..count]))
+    };
+    let avg_ping=(!pings.is_empty()).then(||mean_u16(&pings));
+    Some(PerfReport{avg_fps,min_fps,low_fps,avg_ping,samples:fps.len() as u32,series:downsample_perf(samples,120)})
+}
+
+fn mean_u16(values:&[u16])->u16{
+    if values.is_empty(){return 0;}
+    (values.iter().map(|value|*value as f64).sum::<f64>()/values.len() as f64).round() as u16
+}
+
+/// Downsamples the tick samples into at most `limit` points, averaging each
+/// bucket so the chart stays light on both disk and the WebView.
+fn downsample_perf(samples:&[(f64,Option<u16>,Option<u16>)],limit:usize)->Vec<PerfPoint>{
+    if samples.is_empty(){return Vec::new();}
+    let step=((samples.len() as f64)/(limit.max(1) as f64)).ceil().max(1.0) as usize;
+    samples.chunks(step).map(|chunk|{
+        let fps:Vec<u16>=chunk.iter().filter_map(|(_,fps,_)|*fps).collect();
+        let ping:Vec<u16>=chunk.iter().filter_map(|(_,_,ping)|*ping).collect();
+        PerfPoint{
+            t:chunk[0].0.max(0.0).round() as u32,
+            fps:(!fps.is_empty()).then(||mean_u16(&fps)),
+            ping:(!ping.is_empty()).then(||mean_u16(&ping)),
+        }
+    }).collect()
+}
+
 /// Ends the current session, recording it once. Returns whether one existed.
 fn end_session(app:&AppHandle,session:&mut Option<Session>)->bool{
     match session.take() {
@@ -457,6 +518,8 @@ fn end_session(app:&AppHandle,session:&mut Option<Session>)->bool{
 struct Session {
     player: Option<u32>,
     metrics: overlay::Metrics,
+    /// One entry per tick: seconds since the session began, FPS and ping.
+    perf: Vec<(f64, Option<u16>, Option<u16>)>,
     #[cfg(windows)]
     ping: overlay::ServerPing,
     notice_pending: Option<Instant>,
@@ -496,6 +559,7 @@ impl Session {
             Some(&entry),
             if experience.details.is_some() { Change::Joined } else { Change::Resolving },
         );
+        save_last_server(app, &entry.id, &job, &entry.title);
         // Location is optional and must not delay either the title or artwork.
         let location = http.filter(|_| prefs.location).map(|http| {
             let (tx, rx) = mpsc::channel();
@@ -517,6 +581,7 @@ impl Session {
             player, job, announced: false, entry, public_link, join_status: None,
             started, began: Instant::now(), server_ip: ip, restricted, reserved,
             experience, location, metrics,
+            perf: Vec::new(),
             #[cfg(windows)]
             ping: overlay::ServerPing::new(ip),
             notice_pending: player.map(|_| Instant::now()),
@@ -565,6 +630,9 @@ impl Session {
         let metrics = self.ping.sample(app, self.player, self.metrics);
         #[cfg(not(windows))]
         let metrics = self.metrics;
+        // Record the live reading for the end-of-session performance report.
+        let (fps_now, ping_now) = metrics.values(Utc::now().timestamp_millis());
+        self.perf.push((self.began.elapsed().as_secs_f64(), fps_now, ping_now));
         if changed || !self.announced {
             self.announced = true;
             overlay::room(app, self.player.map(|pid|overlay::Room {

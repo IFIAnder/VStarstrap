@@ -168,6 +168,14 @@
                       <span class="ico sm" slot="icon" data-ico="hub"></span>
                       尝试多开（实验性）
                     </m3e-menu-item>
+                    <m3e-menu-item id="menuQuickRejoin">
+                      <span class="ico sm" slot="icon" data-ico="replay"></span>
+                      快速重进上一次服务器
+                    </m3e-menu-item>
+                    <m3e-menu-item id="menuSafeLaunch">
+                      <span class="ico sm" slot="icon" data-ico="shield"></span>
+                      安全启动 Player（不加载优化）
+                    </m3e-menu-item>
                     <m3e-menu-item id="menuCheckUpdate">
                       <span class="ico sm" slot="icon" data-ico="cloud"></span>
                       检查并更新 Player
@@ -179,6 +187,10 @@
                     <m3e-menu-item id="menuReinstallStudio">
                       <span class="ico sm" slot="icon" data-ico="refresh"></span>
                       强制重装 Roblox Studio
+                    </m3e-menu-item>
+                    <m3e-menu-item id="menuExportDiagnostics">
+                      <span class="ico sm" slot="icon" data-ico="download"></span>
+                      导出诊断包
                     </m3e-menu-item>
                     <m3e-menu-item id="menuDemoLaunch">
                       <span class="ico sm" slot="icon" data-ico="sparkles"></span>
@@ -324,6 +336,42 @@
                   <span class="heading-hint" id="gameHistoryHint">最近 200 次</span>
                 </div>
                 <div class="m3e-list" id="gameHistoryList"></div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>会话性能报告</span>
+                  <span class="heading-hint">每局平均 / 最低 / 1% Low FPS 与 Ping</span>
+                </div>
+                <div class="solid-card perf-card">
+                  <div class="perf-head">
+                    <div class="item-copy">
+                      <div class="item-title" id="perfTitle">暂无性能数据</div>
+                      <div class="item-desc" id="perfSubtitle">开启「活动追踪」并游玩一局后，这里会显示该局的帧率曲线与优化建议。</div>
+                    </div>
+                    <m3e-form-field class="m3-select-field perf-select" variant="outlined" hide-subscript="always">
+                      <m3e-select class="m3-select" panel-class="m3-select-panel" id="selPerfSession" aria-label="选择会话">
+                        <span slot="arrow" class="ico sm" data-ico="chevronDown"></span>
+                      </m3e-select>
+                    </m3e-form-field>
+                  </div>
+                  <div class="perf-stats" id="perfStats" hidden>
+                    <div class="perf-stat"><span class="perf-stat-label">平均 FPS</span><strong id="perfAvg">—</strong></div>
+                    <div class="perf-stat"><span class="perf-stat-label">最低 FPS</span><strong id="perfMin">—</strong></div>
+                    <div class="perf-stat"><span class="perf-stat-label">1% Low</span><strong id="perfLow">—</strong></div>
+                    <div class="perf-stat"><span class="perf-stat-label">平均 Ping</span><strong id="perfPing">—</strong></div>
+                    <div class="perf-stat"><span class="perf-stat-label">地区</span><strong id="perfRegion">—</strong></div>
+                    <div class="perf-stat"><span class="perf-stat-label">时长</span><strong id="perfDuration">—</strong></div>
+                  </div>
+                  <div class="perf-chart-wrap" id="perfChartWrap" hidden>
+                    <svg id="perfChart" class="perf-chart" viewBox="0 0 640 220" role="img" aria-label="会话 FPS 与 Ping 折线图"></svg>
+                    <div class="perf-legend">
+                      <span class="perf-legend-item perf-legend-fps">FPS</span>
+                      <span class="perf-legend-item perf-legend-ping">Ping (ms)</span>
+                    </div>
+                  </div>
+                  <div class="perf-advice" id="perfAdvice" hidden></div>
+                </div>
               </div>
             </section>
 
@@ -981,6 +1029,14 @@
                     </div>
 
                     <div class="m3e-list-item">
+                      <div class="item-copy">
+                        <div class="item-title">跟随系统深浅色</div>
+                        <div class="item-desc">自动随 Windows 的浅色 / 深色模式切换明暗。手动切换明暗模式会关闭此选项。</div>
+                      </div>
+                      <m3e-switch id="swFollowSystem" icons="selected"></m3e-switch>
+                    </div>
+
+                    <div class="m3e-list-item">
                       <div class="item-copy"><div class="item-title">色彩方案</div></div>
                       <m3e-form-field class="m3-select-field" variant="outlined" hide-subscript="always">
                         <m3e-select class="m3-select" panel-class="m3-select-panel" id="selThemeVariant" aria-label="色彩方案">
@@ -1054,6 +1110,12 @@
                   <div class="group-heading">
                     <span>背景图片</span>
                     <span class="heading-hint">可分别为启动器界面与启动窗口设置背景</span>
+                    <div class="heading-actions">
+                      <m3e-button variant="tonal" id="bgSeedBtn">
+                        <span class="ico sm" slot="icon" data-ico="palette"></span>
+                        用背景图生成主题色
+                      </m3e-button>
+                    </div>
                   </div>
                   <div class="solid-card bg-card">
                     <div class="bg-head">
@@ -2025,9 +2087,16 @@
           </div>
         </div>
         <p class="item-desc">已登录。右上角会显示此账号，好友列表会读取此账号的好友与在线状态。</p>
+        <div class="account-switcher" id="accountSwitcher" hidden>
+          <div class="account-switcher-title">已保存的账号</div>
+          <div class="account-accounts" id="accountAccountsList"></div>
+        </div>
         <div class="modal-actions">
           <m3e-button variant="tonal" id="accountOpenFriendsBtn">
             <span class="ico sm" slot="icon" data-ico="users"></span>打开好友列表
+          </m3e-button>
+          <m3e-button variant="text" id="accountAddBtn">
+            <span class="ico sm" slot="icon" data-ico="personAdd"></span>登录其他账号
           </m3e-button>
           <m3e-button variant="text" id="accountLogoutBtn">退出登录</m3e-button>
         </div>

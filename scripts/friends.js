@@ -17,6 +17,8 @@ const desktop = Boolean(window.__TAURI_INTERNALS__);
 const win = desktop ? getCurrentWindow() : null;
 
 let snapshot = { profile: null, friends: [], pinned: [], updatedAt: '' };
+let requests = [];
+let requestsBusy = false;
 let joined = null;
 let menuTarget = null;
 let lastRefresh = 0;
@@ -323,8 +325,80 @@ function updatedAtText() {
   return sameDay ? clock : `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${clock}`;
 }
 
+function requestCardHTML(request) {
+  const name = request.displayName || request.name || 'Roblox 用户';
+  const username = request.name && request.name !== name ? `@${request.name}` : '';
+  const time = Date.parse(request.sentAt || '');
+  const sent = Number.isNaN(time) ? '' : `${new Date(time).toLocaleDateString()} 发送`;
+  return `
+    <article class="friend-card friend-request-card" data-request-id="${Number(request.userId)}" tabindex="0" title="${escapeHTML(`${name} ${username}`.trim())}">
+      <div class="friends-avatar-wrap">${avatarMarkup(request)}</div>
+      <div class="friend-copy">
+        <div class="friend-name"><span class="friend-display">${escapeHTML(name)}</span>${username ? `<span class="friend-username">${escapeHTML(username)}</span>` : ''}</div>
+        <div class="friend-sub">${escapeHTML(sent || '请求添加好友')}</div>
+      </div>
+      <div class="friend-request-actions">
+        <button type="button" class="friend-accept" data-request-accept="${Number(request.userId)}">接受</button>
+        <button type="button" class="friend-decline" data-request-decline="${Number(request.userId)}">忽略</button>
+      </div>
+    </article>`;
+}
+
+function renderRequests() {
+  const group = $('friendsRequestsGroup');
+  const list = $('friendsRequestsList');
+  const count = $('friendsRequestsCount');
+  if (!group || !list) return;
+  const visible = requests.length > 0;
+  group.hidden = !visible;
+  if (!visible) {
+    list.innerHTML = '';
+    return;
+  }
+  count.textContent = `（${requests.length}）`;
+  const collapsed = groupsCollapsed.has('Requests');
+  list.innerHTML = collapsed ? '' : requests.map(requestCardHTML).join('');
+  list.hidden = collapsed;
+  const toggle = group.querySelector('.friends-group-toggle');
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    toggle.innerHTML = `<span class="ico sm">${svg(collapsed ? 'plus' : 'minus')}</span>`;
+  }
+  if (!collapsed) hydrate(list);
+}
+
+async function loadRequests({ silent = true } = {}) {
+  if (!desktop || requestsBusy) return;
+  requestsBusy = true;
+  try {
+    const list = await invoke('friend_requests');
+    requests = Array.isArray(list) ? list : [];
+    renderRequests();
+  } catch (error) {
+    requests = [];
+    renderRequests();
+    if (!silent) note(`读取好友请求失败：${error?.message || error}`, 'error');
+  } finally {
+    requestsBusy = false;
+  }
+}
+
+async function respondRequest(request, accept) {
+  const name = request.displayName || request.name || '好友';
+  try {
+    await invoke('respond_friend_request', { userId: Number(request.userId), accept });
+    requests = requests.filter(item => Number(item.userId) !== Number(request.userId));
+    render();
+    note(accept ? `已接受 ${name} 的好友请求` : `已忽略 ${name} 的好友请求`, 'ok');
+    if (accept) void refresh(true, true);
+  } catch (error) {
+    note(`${accept ? '接受' : '忽略'}好友请求失败：${error?.message || error}`, 'error');
+  }
+}
+
 function render() {
   renderMe();
+  renderRequests();
   const friends = Array.isArray(snapshot.friends) ? snapshot.friends : [];
   const query = searchQuery.trim().toLowerCase();
   const searching = Boolean(query);
@@ -376,6 +450,7 @@ async function refresh(silent = false, force = false) {
     };
     if (!silent) note(force ? `好友列表已更新 · ${updatedAtText() || '刚刚'}` : '');
     render();
+    void loadRequests({ silent: !force });
   } catch (error) {
     const message = String(error?.message || error || '');
     snapshot = { ...snapshot, friends: [], pinned: [] };
@@ -499,6 +574,22 @@ function bind() {
       if (expandedGames.has(key)) expandedGames.delete(key);
       else expandedGames.add(key);
       render();
+      return;
+    }
+    const accept = event.target.closest?.('[data-request-accept]');
+    if (accept) {
+      event.stopPropagation();
+      const id = Number(accept.dataset.requestAccept);
+      const request = requests.find(item => Number(item.userId) === id);
+      if (request) void respondRequest(request, true);
+      return;
+    }
+    const decline = event.target.closest?.('[data-request-decline]');
+    if (decline) {
+      event.stopPropagation();
+      const id = Number(decline.dataset.requestDecline);
+      const request = requests.find(item => Number(item.userId) === id);
+      if (request) void respondRequest(request, false);
       return;
     }
     const join = event.target.closest?.('[data-friend-join]');

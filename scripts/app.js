@@ -80,7 +80,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       scheme: 'dark',
       variant: 'vibrant',
       expressiveMotion: true,
-      splashStyle: 'm3e'
+      splashStyle: 'm3e',
+      followSystem: false
     },
     contrast: 'standard',
     overlay: overlayDefaults,
@@ -120,6 +121,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     },
     cacheItems: [],
     recentGames: [],
+    lastServer: null,
     gameHistory: [],
     gameStats: [],
     pinnedPlaces: [],
@@ -177,6 +179,34 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     playerAllowlistUpdatedAt: null,
     lastUpdateInfo: null
   };
+
+  const SYSTEM_LIGHT_QUERY = '(prefers-color-scheme: light)';
+
+  function systemScheme() {
+    try {
+      return window.matchMedia(SYSTEM_LIGHT_QUERY).matches ? 'light' : 'dark';
+    } catch (_) {
+      return 'dark';
+    }
+  }
+
+  function effectiveScheme() {
+    if (state.theme?.followSystem) return systemScheme();
+    return state.theme?.scheme === 'light' ? 'light' : 'dark';
+  }
+
+  function normalizeLastServer(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const placeId = String(value.placeId ?? '').trim();
+    const jobId = String(value.jobId ?? '').trim();
+    if (!/^\d{1,20}$/.test(placeId)) return null;
+    return {
+      placeId,
+      jobId: /^[A-Za-z0-9-]{8,64}$/.test(jobId) ? jobId : '',
+      title: String(value.title ?? '').trim().slice(0, 120),
+      updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : ''
+    };
+  }
 
   const clone = obj => JSON.parse(JSON.stringify(obj));
   const isTauri = Boolean(window.__TAURI_INTERNALS__);
@@ -332,6 +362,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         state.gameHistory = Array.isArray(payload.history) ? payload.history : [];
         state.gameStats = Array.isArray(payload.stats) ? payload.stats : [];
         renderGameHistory();
+      });
+      await listen('vstarstrap:last-server-updated', event => {
+        state.lastServer = normalizeLastServer(event.payload);
+        updateLastServerMenu();
       });
       await listen('vstarstrap:discord-join', event => {
         joinStatus = state.integrations.discordJoin ? event.payload : null;
@@ -575,6 +609,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     next.overlayTempDisabled = false;
     next.hudTempDisabled = false;
     next.launcherAutoUpdate = config?.launcherAutoUpdate !== false;
+    next.theme = { ...next.theme, followSystem: config?.theme?.followSystem === true };
+    next.lastServer = normalizeLastServer(config?.lastServer);
     next.trayIcon = config?.trayIcon !== false;
     next.friendsNotify = config?.friendsNotify !== false;
     next.friendsNotifyGameOnly = config?.friendsNotifyGameOnly === true;
@@ -650,16 +686,17 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
   function applyTheme() {
     const themeEl = document.getElementById('appTheme');
+    const scheme = effectiveScheme();
     themeEl.setAttribute('color', state.theme.color);
-    themeEl.setAttribute('scheme', state.theme.scheme);
+    themeEl.setAttribute('scheme', scheme);
     themeEl.setAttribute('variant', state.theme.variant);
     themeEl.setAttribute('contrast', state.contrast || 'standard');
     themeEl.setAttribute('motion', state.theme.expressiveMotion ? 'expressive' : 'standard');
 
-    window.VStarstrapMonet.apply(state.theme.color, state.theme.scheme, state.theme.variant);
+    window.VStarstrapMonet.apply(state.theme.color, scheme, state.theme.variant);
     overlay.sync();
 
-    const isLight = state.theme.scheme === 'light';
+    const isLight = scheme === 'light';
     const quickIcon = document.getElementById('quickThemeIcon');
     quickIcon.dataset.ico = isLight ? 'moon' : 'sun';
     quickIcon.innerHTML = svgIcon(quickIcon.dataset.ico);
@@ -667,8 +704,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('customSeedPicker').value = state.theme.color;
     document.getElementById('selThemeVariant').value = state.theme.variant;
     setSwitchState(document.getElementById('swExpressiveMotion'), state.theme.expressiveMotion);
+    setSwitchState(document.getElementById('swFollowSystem'), state.theme.followSystem === true);
 
-    selectSegment('schemeChips', segment => segment.dataset.scheme === state.theme.scheme);
+    selectSegment('schemeChips', segment => segment.dataset.scheme === scheme);
     selectSegment('contrastChips', segment => segment.dataset.contrast === state.contrast);
     document.querySelectorAll('#seedSwatches .swatch-tile').forEach(btn => {
       const match = btn.dataset.color.toLowerCase() === state.theme.color.toLowerCase();
@@ -807,6 +845,91 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     markDirty(true);
   }
 
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    let h = 0;
+    let s = 0;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+    }
+    return [h, s, l];
+  }
+
+  function hslToHex(h, s, l) {
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const hp = (((h % 360) + 360) % 360) / 60;
+    const x = c * (1 - Math.abs((hp % 2) - 1));
+    let r = 0; let g = 0; let b = 0;
+    if (hp < 1) [r, g, b] = [c, x, 0];
+    else if (hp < 2) [r, g, b] = [x, c, 0];
+    else if (hp < 3) [r, g, b] = [0, c, x];
+    else if (hp < 4) [r, g, b] = [0, x, c];
+    else if (hp < 5) [r, g, b] = [x, 0, c];
+    else [r, g, b] = [c, 0, x];
+    const m = l - c / 2;
+    const channel = value => Math.round((value + m) * 255).toString(16).padStart(2, '0');
+    return `#${channel(r)}${channel(g)}${channel(b)}`.toUpperCase();
+  }
+
+  // Pick a seed colour from the background image: weight every pixel by how
+  // colourful and mid-toned it is, then take the circular mean of the hues.
+  // The result keeps a pastel lightness so the M3E palette stays close to the
+  // lavender default.
+  async function extractSeedFromBackground() {
+    const ui = normalizeBackground(state.backgrounds?.ui);
+    const launch = normalizeBackground(state.backgrounds?.launch);
+    const name = ui.image || launch.image;
+    if (!name) { showSnackbar('请先设置启动器界面或启动窗口的背景图片', 'alert'); return; }
+    const url = backgroundURL(name);
+    if (!url) { showSnackbar('请在 VStarstrap 桌面版中使用背景取色', 'alert'); return; }
+    const button = document.getElementById('bgSeedBtn');
+    if (button) button.disabled = true;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const bitmap = await createImageBitmap(await response.blob());
+      const size = 64;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(bitmap, 0, 0, size, size);
+      bitmap.close?.();
+      const pixels = context.getImageData(0, 0, size, size).data;
+      let cos = 0;
+      let sin = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [h, s, l] = rgbToHsl(pixels[i], pixels[i + 1], pixels[i + 2]);
+        if (s < 0.12 || l < 0.08 || l > 0.94) continue;
+        const weight = s * (1 - Math.abs(l - 0.55) * 1.2);
+        if (weight <= 0) continue;
+        const angle = (h * Math.PI) / 180;
+        cos += Math.cos(angle) * weight;
+        sin += Math.sin(angle) * weight;
+      }
+      if (!cos && !sin) throw new Error('背景图里没有足够的颜色信息');
+      let hue = (Math.atan2(sin, cos) * 180) / Math.PI;
+      if (hue < 0) hue += 360;
+      const seed = hslToHex(hue, 0.68, 0.82);
+      state.theme = { ...state.theme, color: seed, followSystem: false };
+      applyTheme();
+      markDirty(true);
+      showSnackbar(`已从背景图生成主题色 ${seed}`, 'palette');
+    } catch (error) {
+      showSnackbar(`背景取色失败：${String(error?.message || error)}`, 'alert');
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   function bindBackgrounds() {
     const entries = [
       ['ui', 'pickUiBgBtn', 'removeUiBgBtn', 'selUiBgFill', 'uiBgBlur', 'uiBgBlurThumb', 'uiBgBlurValue', 'uiBgOpacity', 'uiBgOpacityThumb', 'uiBgOpacityValue'],
@@ -837,6 +960,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       document.getElementById(opacitySliderId)?.addEventListener('input', onOpacity);
       document.getElementById(opacityThumbId)?.addEventListener('input', onOpacity);
     }
+    document.getElementById('bgSeedBtn')?.addEventListener('click', () => { void extractSeedFromBackground(); });
   }
 
   function switchPage(pageId) {
@@ -2876,8 +3000,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   // ---- Roblox account (quick login code) & friends entry ----
-  let accountStatus = { loggedIn: false, profile: null };
-  let accountLogin = { code: '', qr: '', expiresAt: 0, status: 'idle', timer: null, requesting: false };
+  let accountStatus = { loggedIn: false, profile: null, accounts: [] };
+  let accountLogin = { code: '', qr: '', expiresAt: 0, status: 'idle', timer: null, requesting: false, adding: false };
 
   function accountProfile() {
     return accountStatus.profile || null;
@@ -2906,10 +3030,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const loginView = document.getElementById('accountLoginView');
     const profileView = document.getElementById('accountProfileView');
     if (!loginView || !profileView) return;
-    loginView.hidden = Boolean(profile);
-    profileView.hidden = !profile;
+    const showLogin = !profile || accountLogin.adding || Boolean(accountLogin.code);
+    loginView.hidden = !showLogin;
+    profileView.hidden = showLogin;
     const title = document.getElementById('accountDialogTitle');
-    if (title) title.textContent = profile ? 'Roblox 账号' : '登录 Roblox 账号';
+    if (title) title.textContent = profile && !showLogin ? 'Roblox 账号' : (profile ? '登录其他 Roblox 账号' : '登录 Roblox 账号');
     if (profile) {
       const avatar = document.getElementById('accountProfileAvatar');
       if (avatar) {
@@ -2920,6 +3045,30 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       if (display) display.textContent = profile.displayName || profile.name || 'Roblox 用户';
       const name = document.getElementById('accountProfileName');
       if (name) name.textContent = profile.name ? `@${profile.name}` : '';
+    }
+    const accounts = Array.isArray(accountStatus.accounts) ? accountStatus.accounts : [];
+    const switcher = document.getElementById('accountSwitcher');
+    if (switcher) switcher.hidden = accounts.length <= 1;
+    const accountsList = document.getElementById('accountAccountsList');
+    if (accountsList) {
+      accountsList.innerHTML = accounts.map(account => {
+        const name = account.displayName || account.name || 'Roblox 用户';
+        const username = account.name && account.name !== name ? `@${account.name}` : '';
+        const initial = name.trim().charAt(0).toUpperCase() || '?';
+        const avatar = account.avatarUrl
+          ? `<img class="account-row-avatar" src="${escapeHTML(account.avatarUrl)}" alt="" width="36" height="36" loading="lazy" />`
+          : `<span class="account-row-avatar account-row-fallback" aria-hidden="true">${escapeHTML(initial)}</span>`;
+        return `
+        <div class="account-row${account.active ? ' is-active' : ''}" data-account-id="${Number(account.userId)}">
+          ${avatar}
+          <div class="account-row-copy">
+            <strong>${escapeHTML(name)}</strong>
+            <span>${escapeHTML(username)}${account.active ? ' · 当前账号' : ''}</span>
+          </div>
+          ${account.active ? '' : `<button type="button" class="account-row-switch" data-account-switch="${Number(account.userId)}">切换</button>`}
+          <button type="button" class="account-row-remove" data-account-remove="${Number(account.userId)}" aria-label="移除 ${escapeHTML(name)}" title="移除账号"><span class="ico sm">${svgIcon('trash')}</span></button>
+        </div>`;
+      }).join('');
     }
     const panel = document.getElementById('accountLoginPanel');
     if (panel) panel.hidden = !accountLogin.code;
@@ -2936,7 +3085,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
   function resetAccountLogin() {
     stopAccountLoginTimer();
-    accountLogin = { code: '', qr: '', expiresAt: 0, status: 'idle', timer: null, requesting: false };
+    accountLogin = { code: '', qr: '', expiresAt: 0, status: 'idle', timer: null, requesting: false, adding: false };
   }
 
   function showAccountLoginCode(data) {
@@ -2961,7 +3110,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     }
     try {
       const status = await invoke('account_status');
-      accountStatus = { loggedIn: Boolean(status?.loggedIn), profile: status?.profile || null };
+      accountStatus = { loggedIn: Boolean(status?.loggedIn), profile: status?.profile || null, accounts: Array.isArray(status?.accounts) ? status.accounts : [] };
     } catch (error) {
       if (!silent) showSnackbar(`读取账号状态失败：${error?.message || error}`, 'alert');
     }
@@ -2995,6 +3144,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       accountLogin.timer = setInterval(() => { void pollAccountLogin(); }, 2000);
     } catch (error) {
       accountLogin.requesting = false;
+      accountLogin.adding = false;
       renderAccountDialog();
       showSnackbar(`获取登录码失败：${error?.message || error}`, 'alert');
     }
@@ -3009,10 +3159,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       if (status === 'validated') {
         stopAccountLoginTimer();
         resetAccountLogin();
-        accountStatus = { loggedIn: true, profile: result.profile || null };
-        renderAccountChip();
-        renderAccountDialog();
-        showSnackbar(`已登录 ${result.profile?.displayName || result.profile?.name || 'Roblox 账号'}`);
+        await refreshAccount(true);
+        showSnackbar(`已登录 ${accountStatus.profile?.displayName || accountStatus.profile?.name || 'Roblox 账号'}`);
         return;
       }
       if (status === 'expired' || status === 'cancelled') {
@@ -3043,7 +3191,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   async function logoutAccount() {
-    if (!(await confirmAction('退出当前 Roblox 账号？好友列表、头像与名称将不再显示，直到重新登录。'))) return;
+    if (!(await confirmAction('退出当前 Roblox 账号？该账号会从本机移除，好友列表、头像与名称将不再显示，直到重新登录。'))) return;
     stopAccountLoginTimer();
     resetAccountLogin();
     try {
@@ -3052,10 +3200,42 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       showSnackbar(`退出登录失败：${error?.message || error}`, 'alert');
       return;
     }
-    accountStatus = { loggedIn: false, profile: null };
-    renderAccountChip();
+    await refreshAccount(true);
+    showSnackbar('已退出当前 Roblox 账号');
+  }
+
+  async function switchAccount(userId) {
+    try {
+      const status = await invoke('account_switch', { userId: Number(userId) });
+      accountStatus = { loggedIn: Boolean(status?.loggedIn), profile: status?.profile || null, accounts: Array.isArray(status?.accounts) ? status.accounts : [] };
+      renderAccountChip();
+      renderAccountDialog();
+      showSnackbar(`已切换到 ${accountStatus.profile?.displayName || accountStatus.profile?.name || 'Roblox 账号'}`);
+    } catch (error) {
+      showSnackbar(`切换账号失败：${error?.message || error}`, 'alert');
+    }
+  }
+
+  async function removeAccount(userId) {
+    const account = (accountStatus.accounts || []).find(item => Number(item.userId) === Number(userId));
+    const name = account?.displayName || account?.name || '该账号';
+    if (!(await confirmAction(`从本机移除账号「${name}」？其登录凭据与好友缓存会一并删除，可随时重新登录。`))) return;
+    try {
+      const status = await invoke('account_remove', { userId: Number(userId) });
+      accountStatus = { loggedIn: Boolean(status?.loggedIn), profile: status?.profile || null, accounts: Array.isArray(status?.accounts) ? status.accounts : [] };
+      renderAccountChip();
+      renderAccountDialog();
+      showSnackbar('已移除账号');
+    } catch (error) {
+      showSnackbar(`移除账号失败：${error?.message || error}`, 'alert');
+    }
+  }
+
+  function openAddAccount() {
+    resetAccountLogin();
+    accountLogin.adding = true;
     renderAccountDialog();
-    showSnackbar('已退出 Roblox 账号');
+    void startAccountLogin();
   }
 
   async function openFriendsWindow() {
@@ -3084,13 +3264,158 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('accountCancelLoginBtn')?.addEventListener('click', () => { void cancelAccountLogin(); });
     document.getElementById('accountLogoutBtn')?.addEventListener('click', () => { void logoutAccount(); });
     document.getElementById('accountOpenFriendsBtn')?.addEventListener('click', () => { void openFriendsWindow(); });
+    document.getElementById('accountAddBtn')?.addEventListener('click', () => openAddAccount());
+    document.getElementById('accountAccountsList')?.addEventListener('click', event => {
+      const switchBtn = event.target.closest?.('[data-account-switch]');
+      if (switchBtn) { void switchAccount(switchBtn.dataset.accountSwitch); return; }
+      const removeBtn = event.target.closest?.('[data-account-remove]');
+      if (removeBtn) void removeAccount(removeBtn.dataset.accountRemove);
+    });
     document.getElementById('accountDialog')?.addEventListener('close', () => {
-      if (accountLogin.code || accountLogin.timer) void cancelAccountLogin();
+      if (accountLogin.code || accountLogin.timer || accountLogin.adding) void cancelAccountLogin();
     });
   }
 
   // ---- Game history & statistics ----
   const historyExpanded = new Set();
+  let perfSessionKey = '';
+
+  function perfSessionKeyOf(entry) {
+    return `${entry?.id || ''}|${entry?.started || ''}`;
+  }
+
+  function perfChartSVG(perf) {
+    const series = (Array.isArray(perf?.series) ? perf.series : []).filter(point => point && Number.isFinite(Number(point.t)));
+    if (!series.length) return '';
+    const W = 640;
+    const H = 220;
+    const padL = 44;
+    const padR = 16;
+    const padT = 14;
+    const padB = 30;
+    const maxT = Math.max(1, Number(series[series.length - 1].t) || 1);
+    const fpsValues = series.map(point => (point.fps == null ? null : Number(point.fps)));
+    const pingValues = series.map(point => (point.ping == null ? null : Number(point.ping)));
+    const fpsNums = fpsValues.filter(value => value != null);
+    const pingNums = pingValues.filter(value => value != null);
+    const fpsMax = Math.max(...fpsNums, 1) * 1.15;
+    const pingMax = Math.max(...pingNums, 1) * 1.15;
+    const xOf = t => padL + (Math.max(0, Math.min(maxT, t)) / maxT) * (W - padL - padR);
+    const yFps = value => H - padB - (Math.max(0, Math.min(fpsMax, value)) / fpsMax) * (H - padT - padB);
+    const yPing = value => H - padB - (Math.max(0, Math.min(pingMax, value)) / pingMax) * (H - padT - padB);
+    const fmtT = seconds => (seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}` : `${Math.round(seconds)}s`);
+    const pathFor = (values, scale) => {
+      let d = '';
+      let pen = false;
+      series.forEach((point, index) => {
+        const value = values[index];
+        if (value == null) { pen = false; return; }
+        d += `${pen ? 'L' : 'M'}${xOf(Number(point.t)).toFixed(1)} ${scale(value).toFixed(1)} `;
+        pen = true;
+      });
+      return d.trim();
+    };
+    const grid = [0, 1, 2, 3].map(step => {
+      const value = (fpsMax * step) / 3;
+      const y = yFps(value);
+      return `<line class="perf-grid" x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" />
+        <text class="perf-axis" x="${padL - 8}" y="${(y + 3).toFixed(1)}" text-anchor="end">${Math.round(value)}</text>`;
+    }).join('');
+    const xTicks = [0, maxT / 2, maxT].map(t => {
+      const x = xOf(t);
+      return `<line class="perf-grid" x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${H - padB}" />
+        <text class="perf-axis" x="${x.toFixed(1)}" y="${H - 10}" text-anchor="middle">${fmtT(t)}</text>`;
+    }).join('');
+    const fpsPath = pathFor(fpsValues, yFps);
+    const pingPath = pingNums.length ? pathFor(pingValues, yPing) : '';
+    return `
+      <text class="perf-axis perf-axis-title" x="${padL}" y="10">FPS（左轴）${pingNums.length ? ' · Ping ms（右轴）' : ''}</text>
+      ${grid}${xTicks}
+      ${fpsPath ? `<path class="perf-line perf-line-fps" d="${fpsPath}" />` : ''}
+      ${pingPath ? `<path class="perf-line perf-line-ping" d="${pingPath}" />` : ''}`;
+  }
+
+  function buildPerfAdvice(entry) {
+    const perf = entry?.performance || {};
+    const avg = Number(perf.avgFps) || 0;
+    const min = Number(perf.minFps) || 0;
+    const low = Number(perf.lowFps) || 0;
+    const ping = Number(perf.avgPing) || 0;
+    const cap = Number(state.engine?.fps) || 0;
+    const notes = [];
+    if (avg > 0) {
+      if (cap > 0 && avg < cap * 0.8) {
+        notes.push(`平均帧 ${Math.round(avg)} FPS 明显低于帧率上限 ${cap} FPS。建议在「引擎」页应用「低配流畅」或「高帧竞技」预设，或在 FastFlags 中降低纹理质量（2–3）、关闭阴影与草地细节。`);
+      } else if (avg < 40) {
+        notes.push(`平均帧只有 ${Math.round(avg)} FPS，画面可能明显卡顿。建议应用「低配流畅」预设，并在 FastFlags 中降低纹理质量或关闭阴影与草地。`);
+      } else if (low > 0 && low < avg * 0.6) {
+        notes.push(`1% Low 帧 ${Math.round(low)} FPS 只有平均帧的 ${Math.round((low / avg) * 100)}%，存在明显掉帧。建议关闭「未来光照」、降低 MSAA，或使用「高帧竞技」预设保持稳定。`);
+      } else {
+        notes.push(`帧率表现稳定（平均 ${Math.round(avg)} FPS，1% Low ${Math.round(low)} FPS），与当前引擎设置匹配。`);
+      }
+      if (min > 0 && min < avg * 0.45) notes.push(`最低帧曾降到 ${Math.round(min)} FPS，加载新场景或特效爆发时可能有瞬时卡顿。`);
+      if (ping >= 150) notes.push(`平均 Ping ${Math.round(ping)} ms 偏高，可尝试选择延迟更低的服务器或检查网络。`);
+    } else {
+      notes.push('本次会话没有采集到足够的帧率样本，无法给出优化建议。');
+    }
+    return notes;
+  }
+
+  function renderPerfReport() {
+    const titleEl = document.getElementById('perfTitle');
+    const subEl = document.getElementById('perfSubtitle');
+    const statsEl = document.getElementById('perfStats');
+    const chartWrap = document.getElementById('perfChartWrap');
+    const chartEl = document.getElementById('perfChart');
+    const adviceEl = document.getElementById('perfAdvice');
+    const select = document.getElementById('selPerfSession');
+    if (!titleEl || !subEl || !statsEl || !chartEl || !adviceEl) return;
+    const history = Array.isArray(state.gameHistory) ? state.gameHistory : [];
+    const sessions = history.filter(entry => entry && entry.performance && Array.isArray(entry.performance.series) && entry.performance.series.length);
+    if (!sessions.length) {
+      perfSessionKey = '';
+      titleEl.textContent = '暂无性能数据';
+      subEl.textContent = '开启「活动追踪」并游玩一局后，这里会显示该局的帧率曲线与优化建议。';
+      statsEl.hidden = true;
+      chartWrap.hidden = true;
+      adviceEl.hidden = true;
+      adviceEl.innerHTML = '';
+      chartEl.innerHTML = '';
+      if (select) {
+        select.innerHTML = '<m3e-option value="">暂无会话</m3e-option>';
+        select.disabled = true;
+      }
+      return;
+    }
+    let current = sessions.find(entry => perfSessionKeyOf(entry) === perfSessionKey);
+    if (!current) { current = sessions[0]; perfSessionKey = perfSessionKeyOf(current); }
+    if (select) {
+      select.disabled = false;
+      const options = sessions.slice(0, 30).map(entry => {
+        const key = perfSessionKeyOf(entry);
+        const label = `${entry.title || '未知游戏'} · ${formatHistoryDate(entry.started)} · 平均 ${Math.round(Number(entry.performance.avgFps) || 0)} FPS`;
+        return `<m3e-option value="${escapeHTML(key)}"${key === perfSessionKey ? ' selected' : ''}>${escapeHTML(label)}</m3e-option>`;
+      }).join('');
+      select.innerHTML = options;
+      if (select.value !== perfSessionKey) select.value = perfSessionKey;
+    }
+    const perf = current.performance || {};
+    titleEl.textContent = `${current.title || '未知游戏'} · 性能报告`;
+    subEl.textContent = [formatHistoryDate(current.started), current.region || '', formatHistoryDuration(current.durationSecs)].filter(Boolean).join(' · ');
+    const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    setText('perfAvg', perf.avgFps != null ? `${Math.round(Number(perf.avgFps))}` : '—');
+    setText('perfMin', perf.minFps != null ? `${Math.round(Number(perf.minFps))}` : '—');
+    setText('perfLow', perf.lowFps != null ? `${Math.round(Number(perf.lowFps))}` : '—');
+    setText('perfPing', perf.avgPing != null ? `${Math.round(Number(perf.avgPing))} ms` : '—');
+    setText('perfRegion', current.region || '未知');
+    setText('perfDuration', formatHistoryDuration(current.durationSecs, true));
+    statsEl.hidden = false;
+    chartEl.innerHTML = perfChartSVG(perf);
+    chartWrap.hidden = !chartEl.innerHTML;
+    const notes = buildPerfAdvice(current);
+    adviceEl.hidden = false;
+    adviceEl.innerHTML = `<div class="perf-advice-head"><span class="ico sm">${svgIcon('sparkles')}</span><strong>优化建议</strong></div>${notes.map(note => `<p>${escapeHTML(note)}</p>`).join('')}`;
+  }
 
   function formatHistoryDuration(seconds, compact = false) {
     const total = Math.max(0, Math.round(Number(seconds) || 0));
@@ -3200,6 +3525,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       </div>`).join('');
     }
 
+    renderPerfReport();
     if (isTauri) historyIconObserver.disconnect();
     observeGameIcons(historyIconObserver, statsList);
     observeGameIcons(historyIconObserver, historyList);
@@ -3695,21 +4021,46 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       showSnackbar('网页仅供预览，可在启动菜单点击「预览启动窗口」体验效果', 'alert');
       return;
     }
-    if (!extra.rejoinJob && (mode === 'multi' || (mode === 'player' && state.integrations.multiInstance)) &&
+    if (!extra.rejoinJob && !extra.jobId && (mode === 'multi' || (mode === 'player' && state.integrations.multiInstance)) &&
         !await confirmAction('客户端可能拒绝新实例或关闭已有窗口。仍尝试启动吗？')) return;
     if (launching || splash.active) return;
     const config = getConfig();
+    const safe = extra.safe === true;
     setLaunching(true);
     const opening = splash.begin(mode);
     splash.progress({
-      pct: 2, title: '正在准备启动', sub: '正在检查本地客户端与启动设置',
-      logLine: `[VStarstrap] launch ${mode} · ${state.deployment.channel}`
+      pct: 2,
+      title: safe ? '正在准备安全启动' : '正在准备启动',
+      sub: safe ? '本次不加载 FastFlags、叠加层、状态胶囊与自定义字体' : '正在检查本地客户端与启动设置',
+      logLine: `[VStarstrap] launch ${mode} · ${state.deployment.channel}${safe ? ' · 安全启动' : ''}`
     });
     await opening;
     if (cancelRequested) return finishLaunch({ mode, error: '启动流程已取消' });
     if (handlers.onLaunch) launchReady = true;
     await runOperation('launch', { mode, config, ...extra });
     if (handlers.onLaunch && launching) finishLaunch({ mode, started: true });
+  }
+
+  async function exportDiagnostics() {
+    if (!isTauri) { showSnackbar('请在 VStarstrap 桌面版中导出诊断包', 'alert'); return; }
+    const item = document.getElementById('menuExportDiagnostics');
+    if (item) item.disabled = true;
+    try {
+      const path = await invoke('export_diagnostics');
+      showSnackbar(`诊断包已导出：${path}`, 'folder');
+    } catch (error) {
+      showSnackbar(`导出诊断包失败：${error?.message || error}`, 'alert');
+    } finally {
+      if (item) item.disabled = false;
+    }
+  }
+
+  function updateLastServerMenu() {
+    const item = document.getElementById('menuQuickRejoin');
+    if (!item) return;
+    const last = normalizeLastServer(state.lastServer);
+    item.disabled = !last;
+    item.title = last ? `立即重进 ${last.title || '上一次服务器'}` : '还没有可重进的服务器';
   }
 
   function buildFlagsJson() {
@@ -4017,7 +4368,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('collapseRailBtn').addEventListener('click', toggleRail);
 
     document.getElementById('quickThemeBtn').addEventListener('click', () => {
-      state.theme.scheme = state.theme.scheme === 'light' ? 'dark' : 'light';
+      const next = effectiveScheme() === 'light' ? 'dark' : 'light';
+      state.theme.scheme = next;
+      state.theme.followSystem = false;
       applyTheme();
       markDirty(true);
     });
@@ -4049,6 +4402,15 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       });
     }
     document.getElementById('menuDemoLaunch').addEventListener('click', runDemoLaunchPreview);
+    document.getElementById('menuQuickRejoin').addEventListener('click', () => {
+      const last = normalizeLastServer(state.lastServer);
+      if (!last) { showSnackbar('还没有可重进的服务器，先玩一局吧', 'alert'); return; }
+      const extra = { gameId: last.placeId };
+      if (last.jobId) extra.jobId = last.jobId;
+      void triggerLaunch('player', extra);
+    });
+    document.getElementById('menuSafeLaunch').addEventListener('click', () => { void triggerLaunch('player', { safe: true }); });
+    document.getElementById('menuExportDiagnostics').addEventListener('click', () => { void exportDiagnostics(); });
     document.getElementById('previewSplashBtn').addEventListener('click', runDemoLaunchPreview);
     document.getElementById('checkUpdatePageBtn').addEventListener('click', () => void runOperation('checkUpdate', state.deployment.channel));
     appCheck.addEventListener('click', () => void checkAppUpdate(false));
@@ -4100,6 +4462,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       } catch (error) {
         showSnackbar(`清空历史失败：${error?.message || error}`, 'alert');
       }
+    });
+    document.getElementById('selPerfSession')?.addEventListener('change', e => {
+      perfSessionKey = e.target.value || '';
+      renderPerfReport();
     });
 
     // Integrations switches
@@ -4348,7 +4714,21 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       markDirty(true);
     });
     document.querySelectorAll('#schemeChips m3e-button-segment').forEach(btn => {
-      btn.addEventListener('change', () => { if (!btn.checked) return; state.theme.scheme = btn.dataset.scheme; applyTheme(); markDirty(true); });
+      btn.addEventListener('change', () => {
+        if (!btn.checked) return;
+        state.theme.scheme = btn.dataset.scheme;
+        state.theme.followSystem = false;
+        applyTheme();
+        markDirty(true);
+      });
+    });
+    document.getElementById('swFollowSystem')?.addEventListener('change', e => {
+      state.theme.followSystem = getSwitchState(e.target);
+      applyTheme();
+      markDirty(true);
+      showSnackbar(state.theme.followSystem
+        ? `已跟随系统：当前为${systemScheme() === 'light' ? '浅色' : '深色'}`
+        : '已关闭跟随系统，使用手动选择的明暗模式');
     });
     document.querySelectorAll('#contrastChips m3e-button-segment').forEach(btn => {
       btn.addEventListener('change', () => {
@@ -4671,6 +5051,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     hydrateIcons();
     populateAllowlistDatalist();
     applyTheme();
+    updateLastServerMenu();
     syncFlagsToEngine();
     renderPinnedPlaces();
     renderRecentGames();
@@ -4717,6 +5098,12 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   };
 
   bindEvents();
+  try {
+    const media = window.matchMedia(SYSTEM_LIGHT_QUERY);
+    const onSystemScheme = () => { if (state.theme.followSystem) applyTheme(); };
+    if (typeof media.addEventListener === 'function') media.addEventListener('change', onSystemScheme);
+    else if (typeof media.addListener === 'function') media.addListener(onSystemScheme);
+  } catch (_) {}
   document.querySelectorAll('m3e-switch[id], m3e-select[id]').forEach(control => {
     const title = control.closest('.m3e-list-item')?.querySelector('.item-title');
     if (title) control.setAttribute('aria-label', title.textContent);

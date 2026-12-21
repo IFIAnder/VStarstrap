@@ -505,3 +505,36 @@
 .friend-server-group[data-server-color="3"] { --friend-server-color: #ff86a8; }
 .friend-server-group[data-server-color="4"] { --friend-server-color: #62b6ff; }
 .friend-server-group[data-server-color="5"] { --friend-server-color: #b7d94a; }
+
+/* ---- Friend requests ---- */
+.friend-request-card {
+  border: 1px solid color-mix(in srgb, var(--sys-tertiary) 45%, transparent);
+}
+.friend-request-actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.friend-accept,
+.friend-decline {
+  border: none;
+  border-radius: var(--shape-full);
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.16s, transform 0.16s;
+}
+.friend-accept {
+  background: var(--sys-primary);
+  color: var(--sys-on-primary);
+}
+.friend-decline {
+  background: var(--sys-surface-container-highest);
+  color: var(--sys-on-surface-variant);
+}
+.friend-accept:hover,
+.friend-decline:hover { filter: brightness(1.08); }
+.friend-accept:active,
+.friend-decline:active { transform: scale(0.96); }

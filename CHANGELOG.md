@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.0-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.4.4-alpha...v0.5.0-alpha) (2026-12-21)
+
+
+### 新功能
+
+* **launch:** 首页启动菜单新增「安全启动」：本次启动不应用 FastFlags、资源包、自定义字体与帧率上限，停用叠加层与状态胶囊，并使用默认启动参数
+* **diagnostics:** 启动菜单新增「导出诊断包」：把脱敏后的配置、`overlay.log`、最近启动日志 `launch.log`、应用版本与系统信息打包成 zip 并定位到文件
+* **launch:** 启动菜单新增「快速重进」：立即用上一次的 Universe（Place）+ JobID 重进服务器
+* **account:** 账号凭据改用 Windows DPAPI 加密存储（`dpapi:` 前缀），并支持多账号登录与切换、移除；启动 Player/Studio 前自动写入客户端 Cookie
+* **friends:** 好友窗口新增「请求」分组：读取待处理的好友请求，可接受或忽略
+* **tray:** 托盘右键菜单增强：直接启动 Roblox Player / Studio、最近游戏子菜单、打开好友列表
+* **appearance:** 主题可跟随系统深浅色自动切换；新增「用背景图生成主题色」从启动器背景图提取主色生成调色板
+* **history:** 会话性能报告：每局会话记录平均 / 最低 / 1% Low FPS、Ping 与地区并绘制折线图，平均帧明显低于帧率上限时给出优化建议
+
+
 ## [0.4.4-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.4.3-alpha...v0.4.4-alpha) (2026-12-21)
 
 

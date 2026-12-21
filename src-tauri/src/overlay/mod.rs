@@ -178,7 +178,26 @@ pub(crate) struct Overlay {
     notices: Mutex<std::collections::VecDeque<native::island::Notice>>,
     thread: AtomicU32,
     ready: AtomicBool,
+    /// Set for one launch: the overlay and status pill stay off until the
+    /// launcher starts the next game normally.
+    safe: AtomicBool,
     active_key: Mutex<Option<String>>,
+}
+
+/// Safe launch: hides the overlay and the status pill for this run without
+/// touching the saved preferences. The pump masks the effective preferences.
+pub(crate) fn set_safe_session(app: &AppHandle, safe: bool) {
+    #[cfg(windows)]
+    {
+        let state = app.state::<Overlay>();
+        state.safe.store(safe, Ordering::Release);
+        if safe {
+            state.capture.stop();
+        }
+        native::notify(app, native::UPDATE);
+    }
+    #[cfg(not(windows))]
+    let _ = (app, safe);
 }
 
 #[cfg(windows)]
