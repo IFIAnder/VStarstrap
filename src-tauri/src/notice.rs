@@ -1,32 +1,34 @@
-//! Bottom-right desktop notification shown when a Roblox friend comes online
-//! while the user is not in a game. The window is created hidden at startup
-//! and only becomes visible while there is something to say.
+//! Bottom-right desktop notification stack shown when a Roblox friend comes
+//! online while the user is not in a game. The window is created hidden at
+//! startup, sits on the bottom-right edge of the launcher window (or of the
+//! monitor when the launcher is hidden) and only becomes visible while there
+//! is something to say. The page stacks toasts Steam-style and removes each on
+//! its own timer; Rust keeps the window alive and guards against a stuck page.
 use super::*;
 use std::collections::VecDeque;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 const LABEL: &str = "notice";
-const WIDTH: f64 = 372.0;
-const HEIGHT: f64 = 112.0;
+const WIDTH: f64 = 296.0;
+const HEIGHT: f64 = 232.0;
 const MAX_QUEUE: usize = 12;
-// The page normally reports done after its own dwell (about 5.5s). These
-// fallbacks hide the toast even if the page's timers are throttled because
-// its window sat hidden for a long time, or the page failed to report back.
-const MAX_SHOW: Duration = Duration::from_millis(9000);
 const WATCHDOG_TICK: Duration = Duration::from_millis(250);
+// The page clears its whole stack within about seven seconds of the last
+// payload. Past this, the page is considered stuck and the window is hidden
+// with a clear signal so the next toast starts from an empty stack.
+const STALL: Duration = Duration::from_secs(12);
 
 static READY: AtomicBool = AtomicBool::new(false);
-static SHOWING: AtomicBool = AtomicBool::new(false);
 static WATCHDOG: AtomicBool = AtomicBool::new(false);
-static SHOWN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static QUEUE: Mutex<VecDeque<Value>> = Mutex::new(VecDeque::new());
+static LAST_SHOWN: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub(crate) fn build(app: &AppHandle) -> Result<(), String> {
     if app.get_webview_window(LABEL).is_some() {
         return Ok(());
     }
-    tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App("notice.html".into()))
+    let window = tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App("notice.html".into()))
         .title("")
         .inner_size(WIDTH, HEIGHT)
         .transparent(true)
@@ -44,8 +46,11 @@ pub(crate) fn build(app: &AppHandle) -> Result<(), String> {
         .disable_drag_drop_handler()
         .devtools(cfg!(debug_assertions))
         .build()
-        .map(|_| ())
-        .map_err(|error| format!("无法创建桌面通知窗口：{error}"))
+        .map_err(|error| format!("无法创建桌面通知窗口：{error}"))?;
+    // The transparent area above the stack is larger than the cards; never let
+    // it swallow clicks meant for the game or the desktop.
+    let _ = window.set_ignore_cursor_events(true);
+    Ok(())
 }
 
 pub(crate) fn toast(app: &AppHandle, payload: Value) {
@@ -63,41 +68,71 @@ fn pump(app: &AppHandle) {
     if !READY.load(Ordering::Acquire) {
         return;
     }
-    if SHOWING.swap(true, Ordering::AcqRel) {
+    let pending: Vec<Value> = {
+        let mut queue = lock(&QUEUE);
+        queue.drain(..).collect()
+    };
+    if pending.is_empty() {
         return;
     }
-    let next = lock(&QUEUE).pop_front();
-    let Some(payload) = next else {
-        SHOWING.store(false, Ordering::Release);
-        return;
-    };
     let Some(window) = app.get_webview_window(LABEL) else {
-        SHOWING.store(false, Ordering::Release);
         return;
     };
-    place(&window);
-    let _ = window.show();
-    *lock(&SHOWN_AT) = Some(Instant::now());
-    if window.emit("vstarstrap:notice", payload).is_err() {
-        SHOWING.store(false, Ordering::Release);
-        *lock(&SHOWN_AT) = None;
+    if !window.is_visible().unwrap_or(false) {
+        place(app, &window);
+        let _ = window.show();
+    }
+    *lock(&LAST_SHOWN) = Some(Instant::now());
+    for payload in pending {
+        if window.emit("vstarstrap:notice", payload).is_err() {
+            // The page went away; hide instead of showing an empty window.
+            let _ = window.hide();
+            *lock(&LAST_SHOWN) = None;
+            return;
+        }
     }
 }
 
-fn place(window: &tauri::WebviewWindow) {
-    let Ok(Some(monitor)) = window.primary_monitor() else {
+fn place(app: &AppHandle, window: &tauri::WebviewWindow) {
+    let Ok(size) = window.outer_size() else {
         return;
     };
-    let area = monitor.work_area();
-    let scale = monitor.scale_factor();
-    let fallback_w = (WIDTH * scale).round() as i32;
-    let fallback_h = (HEIGHT * scale).round() as i32;
-    let size = window.outer_size().ok();
-    let width = size.as_ref().map(|s| s.width as i32).unwrap_or(fallback_w);
-    let height = size.as_ref().map(|s| s.height as i32).unwrap_or(fallback_h);
-    let margin = (16.0 * scale).round() as i32;
-    let x = area.position.x + area.size.width as i32 - width - margin;
-    let y = area.position.y + area.size.height as i32 - height - margin;
+    let cards = size.width as i32;
+    let height = size.height as i32;
+    let main = app
+        .get_webview_window("main")
+        .filter(|main| main.is_visible().unwrap_or(false) && !main.is_minimized().unwrap_or(false));
+    // Anchor to the launcher window so toasts rise from its bottom edge; fall
+    // back to the monitor's work area when the launcher is hidden.
+    let (area, x, y) = if let Some(main) = &main {
+        let (Ok(pos), Ok(outer), Ok(Some(monitor))) =
+            (main.outer_position(), main.outer_size(), main.current_monitor())
+        else {
+            return;
+        };
+        let margin = (12.0 * monitor.scale_factor()).round() as i32;
+        let area = *monitor.work_area();
+        (
+            area,
+            pos.x + outer.width as i32 - cards - margin,
+            pos.y + outer.height as i32 - height - margin,
+        )
+    } else {
+        let Ok(Some(monitor)) = window.primary_monitor() else {
+            return;
+        };
+        let area = *monitor.work_area();
+        let margin = (16.0 * monitor.scale_factor()).round() as i32;
+        (
+            area,
+            area.position.x + area.size.width as i32 - cards - margin,
+            area.position.y + area.size.height as i32 - height - margin,
+        )
+    };
+    let max_x = area.position.x + area.size.width as i32 - cards;
+    let max_y = area.position.y + area.size.height as i32 - height;
+    let x = x.clamp(area.position.x, max_x.max(area.position.x));
+    let y = y.clamp(area.position.y, max_y.max(area.position.y));
     let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
 }
 
@@ -108,9 +143,19 @@ pub(crate) fn ready(app: &AppHandle) -> Result<(), String> {
         let owner = app.clone();
         thread::spawn(move || loop {
             thread::sleep(WATCHDOG_TICK);
-            let stale = lock(&SHOWN_AT).is_some_and(|at| at.elapsed() >= MAX_SHOW);
-            if stale {
-                let _ = done(&owner);
+            let stalled = {
+                let Some(window) = owner.get_webview_window(LABEL) else {
+                    return;
+                };
+                let visible = window.is_visible().unwrap_or(false);
+                visible && lock(&LAST_SHOWN).is_some_and(|at| at.elapsed() >= STALL)
+            };
+            if stalled {
+                if let Some(window) = owner.get_webview_window(LABEL) {
+                    let _ = window.emit("vstarstrap:notice-clear", ());
+                    let _ = window.hide();
+                }
+                *lock(&LAST_SHOWN) = None;
             }
         });
     }
@@ -118,13 +163,11 @@ pub(crate) fn ready(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Called by the notification page after it finished its dwell animation.
+/// Called by the notification page once its stack is empty.
 pub(crate) fn done(app: &AppHandle) -> Result<(), String> {
-    *lock(&SHOWN_AT) = None;
+    *lock(&LAST_SHOWN) = None;
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.hide();
     }
-    SHOWING.store(false, Ordering::Release);
-    pump(app);
     Ok(())
 }

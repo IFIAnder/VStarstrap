@@ -90,6 +90,12 @@ pub enum LinkerEvent {
         roblox_username: String,
         created_at: String,
     },
+    /// A live-room chat message, forwarded to the on-screen danmaku overlay.
+    Danmaku {
+        uid: u64,
+        username: String,
+        text: String,
+    },
 }
 
 #[derive(Debug, Clone)]

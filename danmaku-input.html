@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title></title>
+  <link rel="icon" href="/brand/vstarstrap-dark.svg">
+  <link rel="stylesheet" href="./styles/tokens.css">
+  <link rel="stylesheet" href="./styles/danmaku-input.css">
+</head>
+<body>
+  <m3e-theme id="appTheme" color="#C9B6F2" scheme="dark" variant="vibrant" contrast="standard" motion="standard">
+    <form id="reply" class="reply-bar" autocomplete="off" hidden>
+      <input id="text" class="reply-input" type="text" maxlength="20" placeholder="说点什么…（1–20 字）" aria-label="回复弹幕" enterkeyhint="send" spellcheck="false">
+      <button id="send" class="reply-send" type="submit">发送</button>
+    </form>
+    <p id="error" class="reply-error" role="status" hidden></p>
+  </m3e-theme>
+  <script type="module" src="./scripts/danmaku-input.js"></script>
+</body>
+</html>

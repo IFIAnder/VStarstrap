@@ -40,9 +40,15 @@
       <div class="friends-tabs">
         <span class="friends-tab-title" role="heading" aria-level="2">好友</span>
         <span class="friends-tabs-hint" id="friendsCountHint"></span>
-        <m3e-icon-button id="friendsRefreshBtn" aria-label="刷新好友列表" title="刷新好友列表" class="friends-refresh">
-          <span class="ico sm" data-ico="refresh"></span>
-        </m3e-icon-button>
+        <span class="friends-tabs-actions">
+          <button type="button" class="friends-requests-btn" id="friendsRequestsBtn" aria-label="好友请求" aria-expanded="false" aria-controls="friendsRequestsGroup" title="好友请求" hidden>
+            <span class="ico sm" data-ico="personAdd"></span>
+            <span class="friends-requests-badge" id="friendsRequestsBadge" hidden></span>
+          </button>
+          <m3e-icon-button id="friendsRefreshBtn" aria-label="刷新好友列表" title="刷新好友列表" class="friends-refresh">
+            <span class="ico sm" data-ico="refresh"></span>
+          </m3e-icon-button>
+        </span>
       </div>
 
       <div class="friends-search-row">
@@ -58,7 +64,6 @@
         <section class="friends-group" id="friendsRequestsGroup" aria-labelledby="friendsRequestsTitle" hidden>
           <div class="friends-group-head">
             <h2 class="friends-group-title" id="friendsRequestsTitle"><span class="friends-group-count" id="friendsRequestsCount"></span>好友请求</h2>
-            <button type="button" class="friends-group-toggle" data-friends-collapse="Requests" aria-expanded="true" aria-label="折叠好友请求"><span class="ico sm" data-ico="minus"></span></button>
           </div>
           <div class="friends-cards" id="friendsRequestsList"></div>
         </section>

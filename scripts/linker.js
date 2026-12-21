@@ -14,7 +14,6 @@ const labels = {
 export async function bindLinker(desktop) {
   let saved, running = false, busy = false, revision = 0;
   const enabled = $('Enabled');
-  const account = $('Account');
   const unavailable = '请在 Windows 桌面版使用 RB-Linker';
   const hint = (text, error = false) => {
     $('Hint').classList.toggle('is-error', error);
@@ -28,16 +27,18 @@ export async function bindLinker(desktop) {
   function controls() {
     enabled.checked = running;
     enabled.toggleAttribute('disabled', busy || !saved);
-    for (const id of ['Room', 'Account', 'Accept', 'Reply', 'Save', 'Forget']) {
+    for (const id of ['Room', 'Accept', 'Reply', 'Save', 'Forget']) {
       $(id).toggleAttribute('disabled', busy || !saved || running);
     }
+    $('LauncherLogin').toggleAttribute('disabled', busy || running);
   }
   function renderConfig(result) {
     saved = result;
     $('Room').value = result.config.biliRoomId || '';
-    account.value = '';
-    account.placeholder = result.hasAccount ? '已保存，留空保留' : '.ROBLOSECURITY';
-    $('Forget').hidden = !result.hasAccount;
+    const name = result.usingLauncher ? result.accountDisplayName || result.accountName || '已登录' : '';
+    $('LauncherAccount').hidden = !name;
+    $('LauncherAccount').textContent = name ? `使用启动器账号：${name}` : '';
+    $('Forget').hidden = !result.hasAccount || result.usingLauncher;
     $('Accept').checked = result.config.autoAccept;
     $('Reply').checked = result.config.sendFeedback;
     controls();
@@ -62,7 +63,7 @@ export async function bindLinker(desktop) {
     label.classList.toggle('is-error', Boolean(status.error || status.biliError));
     label.classList.toggle('is-ok', connected && status.roblox === '已连接');
     let message = status.error;
-    if (!message && !running) message = saved?.hasAccount ? `未启动 · 直播间 ${saved.config.biliRoomId}` : '未启动 · 请先配置账号';
+    if (!message && !running) message = saved?.hasAccount ? `未启动 · 直播间 ${saved.config.biliRoomId}` : '未启动 · 请先登录 Roblox 账号';
     if (!message && !status.biliVerified) message = `B 站：${status.bilibili}`;
     if (!message) message = `直播间：${status.bilibili} · Roblox：${status.roblox}`;
     if (label.textContent !== message) label.textContent = message;
@@ -85,14 +86,15 @@ export async function bindLinker(desktop) {
   async function save() {
     const room = $('Room').value.trim();
     if (!/^[1-9]\d*$/.test(room) || !Number.isSafeInteger(Number(room))) throw new Error('请输入有效的直播间号');
-    if (!saved.hasAccount && !account.value.trim()) throw new Error('请填写自己的 Roblox 登录凭据');
+    if (!saved.hasAccount) throw new Error('请先在启动器右上角登录 Roblox 账号');
     const config = {
       ...saved.config, biliRoomId: Number(room),
       autoAccept: $('Accept').checked, sendFeedback: $('Reply').checked,
     };
-    // Blank = retain. Neither the launcher model nor localStorage contains a credential.
-    if (account.value.trim() || JSON.stringify(config) !== JSON.stringify(saved.config)) {
-      renderConfig(await invoke('rb_linker_save_config', { config, account: account.value.trim() || null }));
+    // The launcher account is read by the backend at start; only the
+    // non-secret RB-Linker settings are stored here.
+    if (JSON.stringify(config) !== JSON.stringify(saved.config)) {
+      renderConfig(await invoke('rb_linker_save_config', { config, account: null }));
     }
     hint('联动配置已保存。');
   }
@@ -112,6 +114,9 @@ export async function bindLinker(desktop) {
     }
   }
   $('Edit').addEventListener('click', () => expand($('Settings').hidden));
+  $('LauncherLogin').addEventListener('click', () => {
+    document.getElementById('accountChip')?.click();
+  });
   controls();
   if (!desktop) return hint(unavailable);
   enabled.addEventListener('change', () => {

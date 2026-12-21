@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "game-overlay",
   "description": "Local, event-only companion. No dialog, filesystem or window-management permissions.",
-  "windows": ["overlay", "island"],
+  "windows": ["overlay", "island", "danmaku", "danmaku-input"],
   "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
 }

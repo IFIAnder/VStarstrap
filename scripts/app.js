@@ -963,6 +963,26 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('bgSeedBtn')?.addEventListener('click', () => { void extractSeedFromBackground(); });
   }
 
+  // Pages are rendered on first visit so startup stays light even with large
+  // FastFlag/mod lists. The home page is still the default active page.
+  const renderedPages = new Set();
+  const pageRenderers = {
+    home: () => { renderPinnedPlaces(); renderRecentGames(); },
+    history: renderGameHistory,
+    integrations: renderCustomApps,
+    fastflags: renderFastFlags,
+    mods: () => { renderMods(); void gameFonts.render(); },
+    deployment: renderCacheItems,
+    tools: () => { renderToolsView(); renderAudioTools(); renderImageTools(); }
+  };
+  function renderPageIfNeeded(pageId) {
+    if (renderedPages.has(pageId)) return;
+    const render = pageRenderers[pageId];
+    if (!render) return;
+    renderedPages.add(pageId);
+    render();
+  }
+
   function switchPage(pageId) {
     if (!PAGE_TITLES[pageId]) return;
     if (pageId !== state.activePage) document.querySelector('.scroll-area').scrollTop = 0;
@@ -971,6 +991,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.querySelectorAll('.page-view').forEach(v => v.classList.toggle('active', v.id === 'page-' + pageId));
     document.querySelectorAll('#desktopNav .rail-item').forEach(b => b.classList.toggle('active', b.dataset.page === pageId));
     document.querySelectorAll('#mobileNav .mobile-btn').forEach(b => b.classList.toggle('active', b.dataset.page === pageId));
+    renderPageIfNeeded(pageId);
   }
 
   function upsertFastFlag(name, value, category) {
@@ -5048,25 +5069,16 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   function initRender() {
+    renderedPages.clear();
     hydrateIcons();
     populateAllowlistDatalist();
     applyTheme();
     updateLastServerMenu();
     syncFlagsToEngine();
-    renderPinnedPlaces();
-    renderRecentGames();
-    renderGameHistory();
-    renderCustomApps();
-    renderFastFlags();
-    renderMods();
-    void gameFonts.render();
-    renderCacheItems();
     renderProfiles();
-    renderToolsView();
-    renderAudioTools();
-    renderImageTools();
     updateKPIs();
     switchPage(state.activePage);
+    if (!renderedPages.size) switchPage('home');
   }
 
   /* Expose clean API for Tauri / Electron / Custom Backend */

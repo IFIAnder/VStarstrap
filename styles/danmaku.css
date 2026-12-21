@@ -1,0 +1,60 @@
+/* Capture-excluded live danmaku: a transparent host whose content hugs its
+   anchor. The window itself is placed by the native overlay pump. */
+*, *::before, *::after { box-sizing: border-box; }
+html, html body { background: transparent; margin: 0; height: 100%; overflow: hidden; }
+body > m3e-theme { display: block; height: 100%; }
+.danmaku-box {
+  --dm-opacity: 0.55;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 12px 14px;
+  pointer-events: none;
+  user-select: none;
+}
+.danmaku-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.danmaku-box[data-align="left"] .danmaku-list { align-items: flex-start; }
+.danmaku-box[data-align="center"] .danmaku-list { align-items: center; }
+.danmaku-box[data-vertical="top"] .danmaku-list { justify-content: flex-start; }
+.danmaku-box[data-vertical="bottom"] .danmaku-list { justify-content: flex-end; }
+.dm-item {
+  position: relative;
+  isolation: isolate;
+  max-width: 100%;
+  padding: 6px 11px;
+  border-radius: 14px;
+  color: var(--sys-on-surface);
+  font: 540 13px/1.35 var(--font-sans);
+  overflow-wrap: anywhere;
+  animation: dm-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.dm-item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--sys-surface-container-highest, var(--sys-surface-container-high));
+  opacity: var(--dm-opacity);
+}
+.dm-user { color: var(--sys-primary); font-weight: 660; margin-right: 6px; }
+.dm-text { color: var(--sys-on-surface); }
+@keyframes dm-in {
+  from { opacity: 0; transform: translateY(5px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dm-item { animation: none; }
+}

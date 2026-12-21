@@ -2,7 +2,7 @@
 //! and game lifetime. Only the main window may invoke these commands.
 use rb_linker::{
     config::AppConfig,
-    engine::run_engine,
+    engine::{run_engine, DanmakuRequest},
     models::{LinkerEvent, SharedDashboard},
     vault,
 };
@@ -14,7 +14,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::{
-    sync::{broadcast, Mutex},
+    sync::{broadcast, mpsc, oneshot, Mutex},
     task::JoinHandle,
 };
 
@@ -43,9 +43,29 @@ fn load(dir: &std::path::Path) -> Result<Stored, String> {
         })
 }
 
+/// The launcher's signed-in Roblox session: (cookie value, username, display name).
+fn launcher_account(app: &AppHandle) -> Option<(String, String, String)> {
+    let session = crate::account::active_account(app)?;
+    let raw = session.cookie.trim();
+    let cookie = raw.strip_prefix(".ROBLOSECURITY=").unwrap_or(raw).trim();
+    if cookie.is_empty() {
+        return None;
+    }
+    Some((cookie.to_string(), session.name, session.display_name))
+}
+
 impl Stored {
-    fn public(&self) -> Value {
-        json!({"config": &self.config, "hasAccount": !self.account.is_empty()})
+    fn public(&self, launcher: Option<(String, String, String)>) -> Value {
+        let mut data = json!({
+            "config": &self.config,
+            "hasAccount": launcher.is_some() || !self.account.is_empty(),
+            "usingLauncher": launcher.is_some(),
+        });
+        if let Some((_, name, display_name)) = launcher {
+            data["accountName"] = json!(name);
+            data["accountDisplayName"] = json!(display_name);
+        }
+        data
     }
 
     fn update(&mut self, config: AppConfig, account: Option<String>) -> Result<(), String> {
@@ -73,6 +93,8 @@ struct Run {
     task: JoinHandle<()>,
     dashboard: SharedDashboard,
     failure: Arc<OnceLock<&'static str>>,
+    /// Manual danmaku replies from the in-game reply box.
+    control: mpsc::Sender<DanmakuRequest>,
 }
 
 impl Run {
@@ -106,20 +128,28 @@ async fn serve(
     config: AppConfig,
     dashboard: SharedDashboard,
     failure: Arc<OnceLock<&'static str>>,
+    control: mpsc::Receiver<DanmakuRequest>,
 ) {
     let (tx, mut rx) = broadcast::channel::<LinkerEvent>(256);
     let mut changes = dashboard.subscribe();
-    let engine = run_engine(Arc::new(config), dashboard.clone(), Some(tx));
+    let engine = run_engine(Arc::new(config), dashboard.clone(), Some(tx), Some(control));
     tokio::pin!(engine);
     let result = loop {
         tokio::select! {
             result = &mut engine => break result,
             _ = changes.changed() => changed(&app),
             message = rx.recv() => match message {
-                Ok(event) => {
-                    let _ = app.emit_to("main", "rb-linker-event", &event);
-                    crate::overlay::linker_event(&app, &event);
-                }
+                Ok(event) => match event {
+                    // Live danmaku goes straight to the capture-excluded overlay
+                    // window; the launcher page only cares about friend events.
+                    LinkerEvent::Danmaku { .. } => {
+                        let _ = app.emit_to("danmaku", "vstarstrap:danmaku", &event);
+                    }
+                    other => {
+                        let _ = app.emit_to("main", "rb-linker-event", &other);
+                        crate::overlay::linker_event(&app, &other);
+                    }
+                },
                 Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => break Ok(()),
             }
@@ -128,6 +158,7 @@ async fn serve(
     // The engine only returns static UI messages, never raw HTTP errors or QR URLs.
     let _ = failure.set(result.err().unwrap_or("联动已停止，请重新启动。"));
     dashboard.set_qr(None);
+    crate::overlay::set_linker_active(&app, false);
     changed(&app);
 }
 
@@ -137,7 +168,7 @@ pub(crate) async fn rb_linker_get_config(
     state: State<'_, Linker>,
 ) -> Result<Value, String> {
     let _guard = state.0.lock().await;
-    Ok(load(&directory(&app)?)?.public())
+    Ok(load(&directory(&app)?)?.public(launcher_account(&app)))
 }
 
 #[tauri::command]
@@ -156,7 +187,7 @@ pub(crate) async fn rb_linker_save_config(
     saved.update(config, account)?;
     vault::write(&dir.join("settings.dat"), &saved).map_err(|_| "无法安全保存 RB-Linker 配置")?;
     *guard = None;
-    Ok(saved.public())
+    Ok(saved.public(launcher_account(&app)))
 }
 
 #[tauri::command]
@@ -173,22 +204,33 @@ pub(crate) async fn rb_linker_start(
         mut config,
         account,
     } = load(&dir)?;
-    config.roblox_security_cookie = account;
+    // Prefer the launcher's active account; a cookie saved by an older build
+    // remains a fallback so existing setups keep working.
+    config.roblox_security_cookie = launcher_account(&app)
+        .map(|(cookie, _, _)| cookie)
+        .unwrap_or(account);
+    if config.roblox_security_cookie.is_empty() {
+        return Err("请先在启动器右上角登录 Roblox 账号，再启动 RB-Linker".into());
+    }
     config.bili_credential_cache_file = dir.join("bilibili.dat");
     config.validate().map_err(|e| e.to_string())?;
     let dashboard = SharedDashboard::new(64);
     let failure = Arc::new(OnceLock::new());
+    let (control, control_rx) = mpsc::channel::<DanmakuRequest>(16);
     let task = tokio::spawn(serve(
         app.clone(),
         config,
         dashboard.clone(),
         failure.clone(),
+        control_rx,
     ));
     *guard = Some(Run {
         task,
         dashboard,
         failure,
+        control,
     });
+    crate::overlay::set_linker_active(&app, true);
     changed(&app);
     Ok(())
 }
@@ -208,8 +250,34 @@ pub(crate) fn shutdown(app: AppHandle) {
 #[tauri::command]
 pub(crate) async fn rb_linker_stop(app: AppHandle, state: State<'_, Linker>) -> Result<(), String> {
     stop(&state).await;
+    crate::overlay::set_linker_active(&app, false);
     changed(&app);
     Ok(())
+}
+
+/// Send one manual reply typed in the in-game reply box.
+#[tauri::command]
+pub(crate) async fn danmaku_send(
+    state: State<'_, Linker>,
+    text: String,
+) -> Result<(), String> {
+    let text = text.trim().to_string();
+    if text.is_empty() || text.chars().count() > 20 || text.chars().any(char::is_control) {
+        return Err("请输入 1–20 个字的弹幕".into());
+    }
+    let guard = state.0.lock().await;
+    let Some(run) = guard.as_ref().filter(|run| run.running()) else {
+        return Err("RB-Linker 未运行".into());
+    };
+    let (reply, response) = oneshot::channel();
+    run.control
+        .send((text, reply))
+        .await
+        .map_err(|_| "RB-Linker 已停止".to_string())?;
+    drop(guard);
+    response
+        .await
+        .map_err(|_| "RB-Linker 已停止".to_string())?
 }
 
 #[tauri::command]
@@ -264,6 +332,7 @@ mod tests {
             task: tokio::spawn(std::future::pending()),
             dashboard,
             failure: Arc::default(),
+            control: mpsc::channel(1).0,
         };
         run.failure.set("未找到直播间，请检查直播间号。").unwrap();
         let status = run.status().await;
@@ -293,6 +362,7 @@ mod tests {
             task,
             dashboard,
             failure: Arc::default(),
+            control: mpsc::channel(1).0,
         });
         stop(&state).await;
         assert!(sender.is_closed());
@@ -313,8 +383,8 @@ mod tests {
         stored.update(cfg.clone(), None).unwrap();
         stored.update(cfg, Some(String::new())).unwrap();
         assert_eq!(stored.account, "test-only-credential");
-        assert_eq!(stored.public()["hasAccount"], true);
-        assert!(!stored.public().to_string().contains("test-only-credential"));
+        assert_eq!(stored.public(None)["hasAccount"], true);
+        assert!(!stored.public(None).to_string().contains("test-only-credential"));
         assert!(stored.update(AppConfig::default(), None).is_err());
         assert!(!stored.config.auto_accept);
         #[cfg(windows)]

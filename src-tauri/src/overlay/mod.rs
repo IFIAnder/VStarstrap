@@ -48,6 +48,17 @@ pub(crate) struct Preferences {
     hud_opacity: u8,
     hud_compact: bool,
     monitor_fallback: bool,
+    /// Live danmaku from the linked Bilibili room, drawn by a capture-excluded
+    /// WebView only while the game is in front.
+    danmaku_enabled: bool,
+    danmaku_shortcut: String,
+    danmaku_position: String,
+    danmaku_opacity: u8,
+    danmaku_max: u8,
+    /// Low-FPS / high-ping capsule warnings.
+    perf_alerts: bool,
+    perf_ping_ms: u16,
+    perf_fps: u8,
 }
 /// Replay lengths offered by the launcher. Kept in sync with the appearance
 /// settings panel; the default is two minutes.
@@ -68,9 +79,29 @@ impl Default for Preferences {
             hud_opacity: 90,
             hud_compact: false,
             monitor_fallback: false,
+            danmaku_enabled: true,
+            danmaku_shortcut: "Alt+J".into(),
+            danmaku_position: "middle-right".into(),
+            danmaku_opacity: 55,
+            danmaku_max: 5,
+            perf_alerts: true,
+            perf_ping_ms: 150,
+            perf_fps: 30,
         }
     }
 }
+
+pub(crate) const DANMAKU_POSITIONS: [&str; 9] = [
+    "top-left",
+    "top-center",
+    "top-right",
+    "middle-left",
+    "middle-center",
+    "middle-right",
+    "bottom-left",
+    "bottom-center",
+    "bottom-right",
+];
 
 // These bits are the MOD_* constants accepted by RegisterHotKey. No unmodified
 // keys, Windows shortcuts, or reserved F12; Escape belongs to the menu only.
@@ -113,8 +144,29 @@ impl Preferences {
         if !REPLAY_SECONDS.contains(&self.replay_seconds) {
             return Err("回放时长只能选择 30、60、90、120、180、300 或 600 秒".into());
         }
-        if chord(&self.shortcut)? == chord(&self.save_shortcut)? {
+        let menu = chord(&self.shortcut)?;
+        let save = chord(&self.save_shortcut)?;
+        let danmaku = chord(&self.danmaku_shortcut)?;
+        if menu == save {
             return Err("菜单和回放不能使用相同的快捷键".into());
+        }
+        if danmaku == menu || danmaku == save {
+            return Err("弹幕回复不能和菜单或回放使用相同的快捷键".into());
+        }
+        if self.danmaku_opacity > 100 {
+            return Err("弹幕背景不透明度应为 0–100%".into());
+        }
+        if !matches!(self.danmaku_max, 3 | 5 | 10) {
+            return Err("弹幕数量只能选择 3、5 或 10 条".into());
+        }
+        if !DANMAKU_POSITIONS.contains(&self.danmaku_position.as_str()) {
+            return Err("弹幕显示位置无效".into());
+        }
+        if !(40..=2000).contains(&self.perf_ping_ms) {
+            return Err("高延迟阈值应在 40–2000 ms 内".into());
+        }
+        if !(10..=120).contains(&self.perf_fps) {
+            return Err("低帧率阈值应在 10–120 FPS 内".into());
         }
         Ok(())
     }
@@ -181,6 +233,8 @@ pub(crate) struct Overlay {
     /// Set for one launch: the overlay and status pill stay off until the
     /// launcher starts the next game normally.
     safe: AtomicBool,
+    /// RB-Linker is running and can deliver live danmaku.
+    linker_active: AtomicBool,
     active_key: Mutex<Option<String>>,
 }
 
@@ -204,6 +258,44 @@ pub(crate) fn set_safe_session(app: &AppHandle, safe: bool) {
 pub(crate) fn capture_busy(app: &AppHandle) -> bool {
     let status = app.state::<Overlay>().capture.status();
     status.recording || status.saving || status.pending
+}
+
+/// RB-Linker reports whether it can deliver live danmaku.
+pub(crate) fn set_linker_active(app: &AppHandle, active: bool) {
+    let state = app.state::<Overlay>();
+    if state.linker_active.swap(active, Ordering::AcqRel) != active {
+        #[cfg(windows)]
+        native::notify(app, native::UPDATE);
+    }
+}
+
+#[tauri::command]
+pub(crate) fn danmaku_signal(window: WebviewWindow, signal: String) -> Result<(), String> {
+    if window.label() != "danmaku" && window.label() != "danmaku-input" {
+        return Err("仅弹幕窗口可执行此操作".into());
+    }
+    #[cfg(windows)]
+    {
+        native::danmaku::signal(&window, &signal)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = signal;
+        Err("仅支持 Windows".into())
+    }
+}
+
+#[tauri::command]
+pub(crate) fn danmaku_input_close(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    if window.label() != "danmaku-input" {
+        return Err("仅弹幕输入框可执行此操作".into());
+    }
+    let _ = window.hide();
+    #[cfg(windows)]
+    native::restore_game(&app);
+    #[cfg(not(windows))]
+    let _ = &app;
+    Ok(())
 }
 
 pub(crate) fn setup(app: &mut tauri::App) -> tauri::Result<()> {

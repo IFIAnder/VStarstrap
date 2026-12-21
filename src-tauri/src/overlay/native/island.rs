@@ -26,6 +26,10 @@ pub(in crate::overlay) enum Notice {
     FriendRequestAccepted { username: String },
     /// A Roblox friend came online (or started playing) while Player is in front.
     FriendOnline { name: String, detail: String, game: bool },
+    /// Performance warning after several consecutive low-FPS readings.
+    PerfFps { value: u16, threshold: u8 },
+    /// Performance warning after several consecutive high-ping readings.
+    PerfPing { value: u16, threshold: u16 },
 }
 
 impl Notice {
@@ -62,6 +66,8 @@ impl Notice {
                 username: name(roblox_username),
             },
             FriendRequestFailed { .. } | FriendRequestExists { .. } => return None,
+            // Live danmaku is rendered by its own capture-excluded window.
+            Danmaku { .. } => return None,
         })
     }
 }

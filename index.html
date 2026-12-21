@@ -489,6 +489,84 @@
                   </div>
                 </div>
               </div>
+              <div class="group-wrap" id="perfAlertSettings">
+                <h2 class="group-heading">性能提示</h2>
+                <div class="m3e-list">
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title" id="perfAlertsLabel">游戏内性能低下提示</div>
+                      <div class="item-desc" id="perfAlertsHelp">只在游戏前台显示。帧率或 Ping 连续 3 秒低于、高于阈值时弹出一次提示，同一项 30 秒内不重复。</div>
+                    </div>
+                    <m3e-switch id="swPerfAlerts" aria-labelledby="perfAlertsLabel" aria-describedby="perfAlertsHelp" icons="selected"></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item hud-style">
+                    <div class="hud-alpha">
+                      <div class="item-title" id="perfPingLabel">Ping 过高阈值</div>
+                      <m3e-slider id="perfPingAlert" min="40" max="2000" step="10" size="small">
+                        <m3e-slider-thumb id="perfPingThumb" aria-labelledby="perfPingLabel" value="150"></m3e-slider-thumb>
+                      </m3e-slider>
+                      <span id="perfPingValue" class="perf-alert-value">150 ms</span>
+                    </div>
+                    <div class="hud-alpha">
+                      <div class="item-title" id="perfFpsLabel">FPS 过低阈值</div>
+                      <m3e-slider id="perfFpsAlert" min="10" max="120" step="1" size="small">
+                        <m3e-slider-thumb id="perfFpsThumb" aria-labelledby="perfFpsLabel" value="30"></m3e-slider-thumb>
+                      </m3e-slider>
+                      <span id="perfFpsValue" class="perf-alert-value">30 FPS</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="group-wrap" id="danmakuSettings">
+                <h2 class="group-heading">直播间弹幕</h2>
+                <div class="m3e-list">
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title" id="danmakuLabel">在游戏中显示弹幕</div>
+                      <div class="item-desc">启动下方的 RB-Linker，登录主播账号。本人开播后自动显示，下播后隐藏。窗口无法从录屏中排除时自动隐藏。</div>
+                    </div>
+                    <m3e-switch id="swDanmaku" aria-labelledby="danmakuLabel" icons="selected"></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item" id="danmakuStyle">
+                    <div class="item-copy">
+                      <div class="item-title" id="danmakuKeyLabel">回复弹幕</div>
+                      <div class="item-desc">平时鼠标穿透。按快捷键调出输入框，Enter 发送，Esc 返回游戏；发送内容不显示在弹幕列表里。</div>
+                    </div>
+                    <m3e-button variant="tonal" shape="square" id="danmakuShortcut" title="点击修改快捷键" aria-labelledby="danmakuKeyLabel danmakuShortcut">Alt + J</m3e-button>
+                  </div>
+                  <div class="m3e-list-item hud-style">
+                    <div class="item-copy">
+                      <div class="item-title" id="danmakuPositionLabel">显示位置 · <span id="danmakuPositionName">右侧居中</span></div>
+                      <div class="item-desc">在游戏窗口内的 9 个位置中选择弹幕显示区域。</div>
+                    </div>
+                    <div class="danmaku-grid" id="danmakuPosition" role="group" aria-labelledby="danmakuPositionLabel">
+                      <button type="button" class="danmaku-pos" data-pos="top-left" title="左上"></button>
+                      <button type="button" class="danmaku-pos" data-pos="top-center" title="顶部居中"></button>
+                      <button type="button" class="danmaku-pos" data-pos="top-right" title="右上"></button>
+                      <button type="button" class="danmaku-pos" data-pos="middle-left" title="左侧居中"></button>
+                      <button type="button" class="danmaku-pos" data-pos="middle-center" title="居中"></button>
+                      <button type="button" class="danmaku-pos" data-pos="middle-right" title="右侧居中" aria-pressed="true"></button>
+                      <button type="button" class="danmaku-pos" data-pos="bottom-left" title="左下"></button>
+                      <button type="button" class="danmaku-pos" data-pos="bottom-center" title="底部居中"></button>
+                      <button type="button" class="danmaku-pos" data-pos="bottom-right" title="右下"></button>
+                    </div>
+                  </div>
+                  <div class="m3e-list-item hud-style">
+                    <div class="hud-alpha">
+                      <div class="item-title" id="danmakuOpacityLabel">背景不透明度</div>
+                      <m3e-slider id="danmakuOpacity" min="0" max="100" step="1" size="small">
+                        <m3e-slider-thumb id="danmakuOpacityThumb" aria-labelledby="danmakuOpacityLabel" value="55"></m3e-slider-thumb>
+                      </m3e-slider>
+                      <span id="danmakuOpacityValue" class="perf-alert-value">55%</span>
+                    </div>
+                    <m3e-button-group variant="connected" id="danmakuMax" aria-label="同屏最多显示的弹幕条数">
+                      <m3e-button variant="tonal" toggle value="3">3 条</m3e-button>
+                      <m3e-button variant="tonal" toggle value="5" selected>5 条</m3e-button>
+                      <m3e-button variant="tonal" toggle value="10">10 条</m3e-button>
+                    </m3e-button-group>
+                  </div>
+                </div>
+              </div>
               <div class="group-wrap" id="rbLinker">
                 <h2 class="group-heading">B 站直播联动</h2>
                 <div class="m3e-list">
@@ -523,10 +601,11 @@
                     </div>
                     <div class="m3e-list-item">
                       <div class="item-copy">
-                        <label class="item-title" for="rbAccount">Roblox 登录凭据</label>
-                        <div class="item-desc" id="rbAccountHelp">仅限自己的账号。凭据使用 Windows 账户加密保存，不会回显或写入启动器配置。</div>
+                        <div class="item-title" id="rbLauncherLabel">Roblox 账号</div>
+                        <div class="item-desc" id="rbLauncherHelp">直接使用启动器右上角当前登录的账号，无需手动填写 Cookie。换号请先切换启动器账号，再重新启动 RB-Linker。</div>
+                        <div class="item-desc is-ok" id="rbLauncherAccount" role="status" hidden></div>
                       </div>
-                      <input class="m3-input mono" id="rbAccount" type="password" aria-describedby="rbAccountHelp" autocomplete="off" spellcheck="false" maxlength="8192" placeholder=".ROBLOSECURITY" disabled />
+                      <m3e-button variant="tonal" id="rbLauncherLogin" aria-labelledby="rbLauncherLabel rbLauncherLogin">登录 / 切换账号</m3e-button>
                     </div>
                     <div class="m3e-list-item">
                       <div class="item-copy">

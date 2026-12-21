@@ -38,6 +38,10 @@ function describe(notice) {
         dwell: 3200
       };
     }
+    case 'perf_fps':
+      return { icon: 'gauge', title: '游戏帧率偏低', sub: `当前 ${notice.value} FPS（阈值 ${notice.threshold} FPS）`, badge: '性能', alert: true, dwell: 4000 };
+    case 'perf_ping':
+      return { icon: 'gauge', title: '网络延迟偏高', sub: `当前 ${notice.value} ms（阈值 ${notice.threshold} ms）`, badge: '性能', alert: true, dwell: 4000 };
   }
 }
 

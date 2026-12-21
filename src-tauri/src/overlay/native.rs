@@ -1,6 +1,7 @@
 //! One blocking Win32 message pump owns both hotkey registration and the
 //! out-of-context WinEvent subscriptions. No low-level input or render hooks.
 mod drawer;
+pub(super) mod danmaku;
 pub(super) mod island;
 mod slide;
 #[cfg(all(test, feature = "custom-protocol"))]
@@ -31,6 +32,7 @@ const FOREGROUND: u32 = UPDATE + 3;
 const GAME_WINDOW: u32 = UPDATE + 4;
 const MENU: i32 = 1;
 const SAVE: i32 = 2;
+const DM: i32 = 3;
 // After a minimized player is restored, wait for the game to rebuild its
 // presentation surface before any overlay attaches again.
 const RESTORE_GRACE_MS: u32 = 700;
@@ -216,6 +218,24 @@ fn post(app: &AppHandle, message: u32, hwnd: usize) -> bool {
     thread != 0 && unsafe { PostThreadMessageW(thread, message, hwnd, 0) != 0 }
 }
 
+/// Gives the keyboard back to the game after the reply input closes.
+pub(super) fn restore_game(app: &AppHandle) {
+    let state = app.state::<Overlay>();
+    let player = *lock(&state.target);
+    if let Some(player) = player {
+        unsafe {
+            let foreground = GetForegroundWindow();
+            let input = app
+                .get_webview_window("danmaku-input")
+                .and_then(|w| w.hwnd().ok())
+                .map(|h| h.0 as HWND);
+            if input == Some(foreground) || foreground.is_null() {
+                SetForegroundWindow(player.window());
+            }
+        }
+    }
+}
+
 pub(super) fn notify(app: &AppHandle, message: u32) {
     post(app, message, 0);
 }
@@ -314,9 +334,10 @@ impl Drop for Hook {
 // update must not retry a contested chord or spam the user with notifications.
 #[derive(Default)]
 struct Keys {
-    desired: Option<(String, Option<String>)>,
+    desired: Option<(String, Option<String>, Option<String>)>,
     menu: Option<String>,
     save: bool,
+    danmaku: Option<String>,
 }
 impl Keys {
     fn register(id: i32, key: &str) -> bool {
@@ -324,8 +345,20 @@ impl Keys {
             RegisterHotKey(null_mut(), id, mods | MOD_NOREPEAT, vk) != 0
         })
     }
-    fn sync(&mut self, app: &AppHandle, desired: Option<&Preferences>, replay: bool) {
-        let next = desired.map(|p| (p.shortcut.clone(), replay.then(|| p.save_shortcut.clone())));
+    fn sync(
+        &mut self,
+        app: &AppHandle,
+        desired: Option<&Preferences>,
+        replay: bool,
+        danmaku: bool,
+    ) {
+        let next = desired.map(|p| {
+            (
+                p.shortcut.clone(),
+                replay.then(|| p.save_shortcut.clone()),
+                (danmaku && p.danmaku_enabled).then(|| p.danmaku_shortcut.clone()),
+            )
+        });
         if self.desired == next {
             return;
         }
@@ -339,6 +372,11 @@ impl Keys {
                 UnregisterHotKey(null_mut(), SAVE);
             }
             self.save = false;
+        }
+        if self.danmaku.take().is_some() {
+            unsafe {
+                UnregisterHotKey(null_mut(), DM);
+            }
         }
         self.desired = next;
         let mut warning = String::new();
@@ -363,12 +401,79 @@ impl Keys {
                     ));
                 }
             }
+            if danmaku && p.danmaku_enabled {
+                if Self::register(DM, &p.danmaku_shortcut) {
+                    self.danmaku = Some(p.danmaku_shortcut.clone());
+                } else {
+                    warning.push_str(&format!(
+                        "{} 无法注册，弹幕回复快捷键暂不可用。",
+                        p.danmaku_shortcut
+                    ));
+                }
+            }
             let _ = app.emit_to("main", "vstarstrap:hotkey-status", &warning);
             if !warning.is_empty() {
                 crate::toast(app, &warning);
             }
         }
         *lock(&app.state::<Overlay>().active_key) = self.menu.clone();
+    }
+}
+
+#[derive(Default)]
+struct PerfWatch {
+    low_fps: u8,
+    high_ping: u8,
+    fps_sent: Option<std::time::Instant>,
+    ping_sent: Option<std::time::Instant>,
+}
+impl PerfWatch {
+    // Three consecutive seconds below the threshold avoid one-frame spikes;
+    // a 30 second cooldown keeps the capsule from becoming a second HUD.
+    const CONFIRM: u8 = 3;
+    const COOLDOWN: std::time::Duration = std::time::Duration::from_secs(30);
+    fn ready(last: Option<std::time::Instant>) -> bool {
+        last.is_none_or(|sent| sent.elapsed() >= Self::COOLDOWN)
+    }
+    fn watch(&mut self, app: &AppHandle, room: Option<&Room>, prefs: &Preferences) {
+        let now = chrono::Utc::now().timestamp_millis();
+        let (fps, ping) = room.map(|r| r.metrics.values(now)).unwrap_or_default();
+        match fps {
+            Some(value) if value <= u16::from(prefs.perf_fps) => self.low_fps += 1,
+            _ => self.low_fps = 0,
+        }
+        match ping {
+            Some(value) if value >= prefs.perf_ping_ms => self.high_ping += 1,
+            _ => self.high_ping = 0,
+        }
+        if self.low_fps >= Self::CONFIRM {
+            self.low_fps = 0;
+            if let Some(value) = fps.filter(|_| Self::ready(self.fps_sent)) {
+                self.fps_sent = Some(std::time::Instant::now());
+                island::push(
+                    app,
+                    None,
+                    island::Notice::PerfFps {
+                        value,
+                        threshold: prefs.perf_fps,
+                    },
+                );
+            }
+        }
+        if self.high_ping >= Self::CONFIRM {
+            self.high_ping = 0;
+            if let Some(value) = ping.filter(|_| Self::ready(self.ping_sent)) {
+                self.ping_sent = Some(std::time::Instant::now());
+                island::push(
+                    app,
+                    None,
+                    island::Notice::PerfPing {
+                        value,
+                        threshold: prefs.perf_ping_ms,
+                    },
+                );
+            }
+        }
     }
 }
 
@@ -434,8 +539,11 @@ pub(super) fn start(app: AppHandle) {
         let mut target = None;
         let mut hooks = Vec::new();
         let mut hud = hud::Hud::default();
+        let mut danmaku = danmaku::Presenter::default();
+        let mut perf = PerfWatch::default();
         notify(&app, UPDATE);
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+            let mut perf_tick = false;
             match msg.message {
                 QUIT => break,
                 WM_TIMER if settle != 0 && msg.wParam == settle => {
@@ -450,11 +558,9 @@ pub(super) fn start(app: AppHandle) {
                 // The watchdog falls through to the full reconciliation below.
                 WM_TIMER if watch != 0 && msg.wParam == watch => (),
                 WM_TIMER if island.timer(msg.wParam) => island.timeout(&app),
-                WM_TIMER if hud.timer(msg.wParam) => {
-                    let settled = restoring == 0 && !target.is_some_and(|p: Player| p.minimized());
-                    hud.update(&app, target.filter(|_| !drawer.active() && settled));
-                    continue;
-                }
+                // Fall through to the shared reconciliation, which runs the HUD
+                // update and the low-FPS/high-ping watch once per second.
+                WM_TIMER if hud.timer(msg.wParam) => perf_tick = true,
                 GAME_WINDOW if !target.is_some_and(|p: Player| p.hwnd == msg.wParam) => continue,
                 WM_TIMER if drawer.timer(msg.wParam) => {
                     // A short-lived animation clock is not a foreground poll.
@@ -463,6 +569,10 @@ pub(super) fn start(app: AppHandle) {
                 }
                 island::BUILT | island::READY | island::DONE | island::DESTROYED => {
                     island.handle(&app, &msg)
+                }
+                danmaku::BUILT | danmaku::READY | danmaku::DESTROYED | danmaku::INPUT_BUILT
+                | danmaku::INPUT_READY | danmaku::INPUT_DESTROYED | danmaku::FAILED => {
+                    danmaku.handle(&app, &msg)
                 }
                 FOREGROUND | UPDATE | LAYOUT | CLOSE | GAME_WINDOW | WM_HOTKEY | READY | BUILT
                 | DESTROYED | DISMISSED | PRESENTED => (),
@@ -497,7 +607,12 @@ pub(super) fn start(app: AppHandle) {
                 settle = SetTimer(null_mut(), 0, 75, None);
             }
             let in_menu = drawer.owns(fg);
-            let game = if in_menu { None } else { Player::identify(fg) };
+            let in_reply = danmaku.owns_input(fg);
+            let game = if in_menu || in_reply {
+                None
+            } else {
+                Player::identify(fg)
+            };
             let lost = target.is_some_and(|p| {
                 !p.valid()
                     || (msg.message == GAME_WINDOW && msg.lParam as u32 == EVENT_OBJECT_DESTROY)
@@ -551,19 +666,23 @@ pub(super) fn start(app: AppHandle) {
                 restoring_since = None;
             }
             let settling = minimized || restoring != 0;
-            let eligible =
-                prefs.enabled && target.is_some() && !settling && (game.is_some() || in_menu);
+            let eligible = prefs.enabled
+                && target.is_some()
+                && !settling
+                && (game.is_some() || in_menu || in_reply);
             // Never reserve a shortcut for a merely pending game activation.
-            let bind =
-                eligible && (fg == live || in_menu && target.is_some_and(|p| p.window() == live));
+            let bind = eligible
+                && (fg == live
+                    || (in_menu || in_reply) && target.is_some_and(|p| p.window() == live));
             let state_line = format!(
-                "msg={:#06x} fg={:#x} live={:#x} target={:?} game={} menu={} min={} rest={} was={} elig={} bind={} enabled={} hud={} ready={}",
+                "msg={:#06x} fg={:#x} live={:#x} target={:?} game={} menu={} reply={} min={} rest={} was={} elig={} bind={} enabled={} hud={} ready={}",
                 msg.message,
                 fg as usize,
                 live as usize,
                 target.map(|p| p.hwnd),
                 game.is_some(),
                 in_menu,
+                in_reply,
                 minimized,
                 restoring != 0,
                 was_minimized,
@@ -581,11 +700,17 @@ pub(super) fn start(app: AppHandle) {
             // interaction. Keep a window-only stream across Alt+Tab.
             state.capture.sync(&app, target, bind, &prefs);
             let status = state.capture.status_for(target);
-            keys.sync(&app, bind.then_some(&prefs), status.replay);
+            keys.sync(
+                &app,
+                bind.then_some(&prefs),
+                status.replay,
+                bind && state.linker_active.load(Ordering::Acquire),
+            );
             let toggle = msg.message == WM_HOTKEY
                 && msg.wParam == MENU as usize
                 && keys.menu.is_some()
-                && eligible;
+                && eligible
+                && !in_reply;
             // A normal return to Player during the exit animation must not
             // truncate it. Switching outside the pair always disposes at once.
             if !eligible || (msg.message == FOREGROUND && !in_menu && drawer.interactive()) {
@@ -606,18 +731,45 @@ pub(super) fn start(app: AppHandle) {
                         crate::toast(&app, &e);
                     }
                 }
+            } else if msg.message == WM_HOTKEY
+                && msg.wParam == DM as usize
+                && keys.danmaku.is_some()
+                && eligible
+            {
+                if in_reply {
+                    danmaku.close_input(&app);
+                } else if let Some(p) = target {
+                    danmaku.open_input(&app, p);
+                }
             }
             drawer.handle(&app, &msg);
             hud.update(
                 &app,
                 target.filter(|_| {
-                    eligible && !in_menu && !drawer.active() && (prefs.hud || status.monitor)
+                    eligible
+                        && !in_menu
+                        && !in_reply
+                        && !drawer.active()
+                        && (prefs.hud || status.monitor)
                 }),
             );
+            let show_danmaku = eligible
+                && prefs.danmaku_enabled
+                && state.linker_active.load(Ordering::Acquire)
+                && (game.is_some() || in_reply);
+            danmaku.sync(&app, target, show_danmaku, &prefs);
+            if perf_tick && prefs.perf_alerts {
+                let room = lock(&state.room).clone();
+                perf.watch(
+                    &app,
+                    room.as_ref().filter(|r| target.is_some_and(|p| p.pid == r.pid)),
+                    &prefs,
+                );
+            }
             island.sync(
                 &app,
                 target.filter(|_| prefs.enabled),
-                bind,
+                bind && !in_reply,
                 keys.menu.as_deref(),
                 matches!(
                     msg.message,
@@ -637,8 +789,9 @@ pub(super) fn start(app: AppHandle) {
         }
         island.dismiss(&app);
         drawer.discard(&app);
+        danmaku.dismiss(&app);
         state.thread.store(0, Ordering::Release);
-        keys.sync(&app, None, false);
+        keys.sync(&app, None, false, false);
     });
 }
 

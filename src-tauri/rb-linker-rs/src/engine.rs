@@ -12,7 +12,7 @@ use reqwest::Client;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{broadcast, mpsc, Mutex};
+use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
 struct QueueState {
     queued_keys: HashSet<String>,
@@ -64,10 +64,14 @@ impl RuntimeContext {
     }
 }
 
+/// One manual chat message from the reply box plus the caller's result channel.
+pub type DanmakuRequest = (String, oneshot::Sender<Result<(), String>>);
+
 pub async fn run_engine(
     cfg: Arc<AppConfig>,
     dashboard: SharedDashboard,
     event_tx: Option<broadcast::Sender<LinkerEvent>>,
+    control: Option<mpsc::Receiver<DanmakuRequest>>,
 ) -> Result<(), &'static str> {
     cfg.validate().map_err(|_| "请检查联动配置。")?;
 
@@ -149,9 +153,39 @@ pub async fn run_engine(
     tokio::join!(
         run_friend_queue_worker(ctx.clone(), req_rx),
         run_accept_loop(ctx.clone()),
-        run_bilibili_listener_forever(ctx, req_tx),
+        run_bilibili_listener_forever(ctx.clone(), req_tx),
+        run_danmaku_worker(ctx, control),
     );
     Ok(())
+}
+
+/// Sends manual replies from the overlay reply box through the same signed-in
+/// Bilibili session the engine already holds.
+async fn run_danmaku_worker(ctx: RuntimeContext, control: Option<mpsc::Receiver<DanmakuRequest>>) {
+    let Some(mut control) = control else {
+        std::future::pending::<()>().await;
+        return;
+    };
+    while let Some((text, reply)) = control.recv().await {
+        let result = match send_danmaku(&ctx.http_client, &ctx.credential, ctx.real_room_id, &text)
+            .await
+        {
+            Ok(()) => {
+                ctx.dashboard
+                    .info(format!("已发送直播间弹幕: {text}"))
+                    .await;
+                Ok(())
+            }
+            Err(error) => {
+                let message = error.to_string();
+                ctx.dashboard
+                    .error(format!("发送直播间弹幕失败 ({text}): {message}"))
+                    .await;
+                Err(message)
+            }
+        };
+        let _ = reply.send(result);
+    }
 }
 
 async fn run_bilibili_listener_forever(
@@ -189,6 +223,11 @@ async fn run_bilibili_listener_forever(
                         username,
                         text,
                     } => {
+                        ctx.emit_event(LinkerEvent::Danmaku {
+                            uid,
+                            username: username.clone(),
+                            text: text.clone(),
+                        });
                         let is_self = uid == ctx.bot_uid;
                         let trimmed = text.trim();
 

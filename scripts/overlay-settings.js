@@ -6,6 +6,13 @@ import { bindChoice } from './overlay-controls.js';
 export const overlayDefaults = {
   enabled: true, shortcut: 'Alt+F', saveShortcut: 'Alt+Shift+S', autoReplay: true, replaySeconds: 120, monitorFallback: false,
   hud: true, hudRegion: true, hudPerformance: true, hudClock: true, hudCapture: true, hudOpacity: 90, hudCompact: false,
+  danmakuEnabled: true, danmakuShortcut: 'Alt+J', danmakuPosition: 'middle-right', danmakuOpacity: 55, danmakuMax: 5,
+  perfAlerts: true, perfPingMs: 150, perfFps: 30,
+};
+const danmakuPositions = {
+  'top-left': '左上', 'top-center': '顶部居中', 'top-right': '右上',
+  'middle-left': '左侧居中', 'middle-center': '居中', 'middle-right': '右侧居中',
+  'bottom-left': '左下', 'bottom-center': '底部居中', 'bottom-right': '右下',
 };
 export const replaySecondsChoices = [30, 60, 90, 120, 180, 300, 600];
 const replayLabels = { 30: '30 秒', 60: '1 分钟', 90: '1 分 30 秒', 120: '2 分钟', 180: '3 分钟', 300: '5 分钟', 600: '10 分钟' };
@@ -15,8 +22,9 @@ const $ = id => document.getElementById(id);
 const switches = {
   swOverlay: 'enabled', swAutoReplay: 'autoReplay', swOverlayHud: 'hud', swMonitorFallback: 'monitorFallback',
   hudRegion: 'hudRegion', hudPerformance: 'hudPerformance', hudClock: 'hudClock', hudCapture: 'hudCapture',
+  swDanmaku: 'danmakuEnabled', swPerfAlerts: 'perfAlerts',
 };
-const keys = { overlayShortcut: 'shortcut', replayShortcut: 'saveShortcut' };
+const keys = { overlayShortcut: 'shortcut', replayShortcut: 'saveShortcut', danmakuShortcut: 'danmakuShortcut' };
 const display = chord => chord.replaceAll('+', ' + ');
 
 function keyName(e) {
@@ -28,7 +36,7 @@ function keyName(e) {
 }
 
 export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rpc }) {
-  let editing, lastSent, selectSize, scheduled;
+  let editing, lastSent, selectSize, selectMax, scheduled;
   function change(field, value) {
     state().overlay[field] = value;
     dirty();
@@ -54,6 +62,25 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
     $('hudOpacityThumb').value = prefs.hudOpacity;
     $('hudOpacityValue').textContent = `${prefs.hudOpacity}%`;
     selectSize?.(prefs.hudCompact ? 'compact' : 'standard');
+    $('swDanmaku').disabled = !prefs.enabled;
+    for (const control of $('danmakuSettings').querySelectorAll('m3e-slider, m3e-button, .danmaku-pos')) {
+      control.disabled = !prefs.enabled || !prefs.danmakuEnabled;
+    }
+    $('danmakuOpacityThumb').value = prefs.danmakuOpacity;
+    $('danmakuOpacityValue').textContent = `${prefs.danmakuOpacity}%`;
+    for (const button of $('danmakuPosition').querySelectorAll('.danmaku-pos')) {
+      button.setAttribute('aria-pressed', String(button.dataset.pos === prefs.danmakuPosition));
+    }
+    $('danmakuPositionName').textContent = danmakuPositions[prefs.danmakuPosition] || '';
+    selectMax?.(String(prefs.danmakuMax));
+    $('swPerfAlerts').disabled = !prefs.enabled;
+    for (const control of $('perfAlertSettings').querySelectorAll('m3e-slider')) {
+      control.disabled = !prefs.enabled || !prefs.perfAlerts;
+    }
+    $('perfPingThumb').value = prefs.perfPingMs;
+    $('perfPingValue').textContent = `${prefs.perfPingMs} ms`;
+    $('perfFpsThumb').value = prefs.perfFps;
+    $('perfFpsValue').textContent = `${prefs.perfFps} FPS`;
     for (const [id, field] of Object.entries(keys)) {
       $(id).textContent = editing === id ? '请按组合键…' : display(prefs[field]);
       $(id).setAttribute('aria-pressed', String(editing === id));
@@ -80,6 +107,26 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
   }
   function bind() {
     selectSize = bindChoice($('hudSize'), value => change('hudCompact', value === 'compact'));
+    selectMax = bindChoice($('danmakuMax'), value => change('danmakuMax', Number(value)));
+    for (const button of $('danmakuPosition').querySelectorAll('.danmaku-pos')) {
+      button.addEventListener('click', () => {
+        if (state().overlay.danmakuPosition !== button.dataset.pos) change('danmakuPosition', button.dataset.pos);
+      });
+    }
+    for (const [id, thumb, output, field, render] of [
+      ['danmakuOpacity', 'danmakuOpacityThumb', 'danmakuOpacityValue', 'danmakuOpacity', v => `${v}%`],
+      ['perfPingAlert', 'perfPingThumb', 'perfPingValue', 'perfPingMs', v => `${v} ms`],
+      ['perfFpsAlert', 'perfFpsThumb', 'perfFpsValue', 'perfFps', v => `${v} FPS`],
+    ]) {
+      $(id).addEventListener('input', () => {
+        const value = Math.round(Number($(thumb).value));
+        $(output).textContent = render(value);
+        state().overlay[field] = value;
+        dirty();
+        cancelAnimationFrame(scheduled);
+        scheduled = requestAnimationFrame(() => sync());
+      });
+    }
     $('hudOpacity').addEventListener('input', () => {
       const value = Math.round(Number($('hudOpacityThumb').value));
       $('hudOpacityValue').textContent = `${value}%`;
@@ -119,8 +166,8 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
         if (e.key === 'Escape') return end();
         const chord = keyName(e);
         if (!chord) return error('请搭配 Ctrl、Alt 或 Shift，使用字母、数字或 F1–F11');
-        const other = field === 'shortcut' ? 'saveShortcut' : 'shortcut';
-        if (state().overlay[other] === chord) return error('菜单和回放不能使用相同快捷键');
+        const taken = Object.entries(keys).some(([, other]) => other !== field && state().overlay[other] === chord);
+        if (taken) return error('菜单、回放和弹幕回复不能使用相同快捷键');
         $('hotkeyStatus').textContent = '';
         state().overlay[field] = chord;
         dirty();

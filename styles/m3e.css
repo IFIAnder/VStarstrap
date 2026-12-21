@@ -1194,6 +1194,28 @@ m3e-theme {
 #hudOpacityValue { width: 4ch; text-align: end; font: 600 14px/1.4 var(--font-mono); color: var(--sys-primary); }
 #hudSize { flex: none; }
 
+/* Live danmaku position picker and performance alert thresholds. */
+.danmaku-grid {
+  flex: none; display: grid; grid-template-columns: repeat(3, 32px); grid-template-rows: repeat(3, 32px); gap: 4px;
+}
+.danmaku-pos {
+  position: relative; border: none; padding: 0; border-radius: 8px; cursor: pointer;
+  background: var(--sys-surface-container-high); color: var(--sys-on-surface-variant);
+}
+.danmaku-pos::before {
+  content: ""; position: absolute; top: 50%; left: 8px; width: 14px; height: 4px;
+  margin-top: -2px; border-radius: 2px; background: currentColor; opacity: .65;
+}
+.danmaku-pos[data-pos$="center"]::before { left: 50%; transform: translateX(-50%); }
+.danmaku-pos[data-pos$="right"]::before { left: auto; right: 8px; }
+.danmaku-pos[aria-pressed="true"] { background: var(--sys-primary); color: var(--sys-on-primary); }
+.danmaku-pos[aria-pressed="true"]::before { opacity: 1; }
+.danmaku-pos:disabled { cursor: default; opacity: .4; }
+.danmaku-pos:focus-visible { outline: 2px solid var(--sys-primary); outline-offset: 2px; }
+.perf-alert-value {
+  min-width: 6ch; text-align: end; font: 600 14px/1.4 var(--font-mono); color: var(--sys-primary);
+}
+
 /* ── VStarstrap extensions: scene profiles, command palette, flag diagnostics ── */
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

@@ -148,6 +148,8 @@
 }
 
 .friends-tabs-hint {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 11px;
   color: var(--sys-on-surface-variant);
   overflow: hidden;
@@ -155,10 +157,57 @@
   white-space: nowrap;
 }
 
-.friends-refresh {
+.friends-tabs-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin-left: auto;
+}
+
+.friends-refresh {
   --m3e-icon-button-size: 30px;
 }
+
+.friends-requests-btn {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sys-on-surface-variant);
+  cursor: pointer;
+}
+
+.friends-requests-btn:hover, .friends-requests-btn:focus-visible {
+  background: var(--sys-surface-container-high);
+  color: var(--sys-on-surface);
+  outline: none;
+}
+
+.friends-requests-btn[hidden] { display: none; }
+
+.friends-requests-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--shape-full);
+  background: var(--sys-error);
+  color: var(--sys-on-error);
+  font: 700 10px/16px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.friends-requests-badge[hidden] { display: none; }
 
 .friends-note {
   flex: none;

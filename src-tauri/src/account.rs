@@ -276,6 +276,12 @@ fn load_account(app: &AppHandle) -> Option<StoredAccount> {
     })
 }
 
+/// The active launcher session. RB-Linker reads this instead of asking the
+/// user to paste the same Roblox cookie a second time.
+pub(crate) fn active_account(app: &AppHandle) -> Option<StoredAccount> {
+    load_account(app)
+}
+
 fn save_account(app: &AppHandle, account: &StoredAccount) -> Result<(), String> {
     let mut store = load_store(app);
     let protected = protect_secret(&account.cookie)?;
@@ -1488,23 +1494,39 @@ fn notify_prefs(app: &AppHandle) -> (bool, bool, bool) {
     cached.unwrap_or_else(|| notify_prefs_from_config(app))
 }
 
-/// Watches friend presence in the background and raises a desktop toast, or
-/// the in-game banner when Player is in front, as friends come online or start
-/// playing. The polling interval keeps the presence API well under its limit.
+/// Watches friend presence in the background: raises the desktop toast /
+/// in-game banner as friends come online or start playing, and pushes live
+/// presence to the friends window while it is open. The polling interval
+/// keeps the presence API well under its limit.
 pub(crate) fn watch_notifications(app: AppHandle) {
-    const POLL: Duration = Duration::from_secs(20);
-    let mut previous: HashMap<u64, (u8, Option<u64>)> = HashMap::new();
+    const POLL_IDLE: Duration = Duration::from_secs(20);
+    const POLL_FRIENDS: Duration = Duration::from_secs(10);
+    // (presence type, universe, place, server)
+    type PresenceKey = (u8, Option<u64>, Option<u64>, Option<String>);
+    let friends_open = |app: &AppHandle| {
+        app.get_webview_window("friends")
+            .and_then(|window| window.is_visible().ok())
+            .unwrap_or(false)
+    };
+    let mut previous: HashMap<u64, PresenceKey> = HashMap::new();
     let mut last_user: u64 = 0;
+    let mut announced = false;
     loop {
-        thread::sleep(POLL);
+        let waiting = friends_open(&app);
+        thread::sleep(if waiting { POLL_FRIENDS } else { POLL_IDLE });
+        let waiting = friends_open(&app);
+        if !waiting {
+            announced = false;
+        }
         let (notify, game_only, in_game_only) = notify_prefs(&app);
-        if !notify {
+        if !notify && !waiting {
             previous.clear();
             continue;
         }
         let Some(account) = load_account(&app) else {
             previous.clear();
             last_user = 0;
+            announced = false;
             continue;
         };
         if account.user_id != last_user {
@@ -1524,7 +1546,7 @@ pub(crate) fn watch_notifications(app: AppHandle) {
             let state = presences.get(&id);
             let kind = state.map(|s| s.presence_type).unwrap_or(0);
             let universe = state.and_then(|s| s.universe_id);
-            if let Some(&(old, _)) = previous.get(&id) {
+            if let Some(&(old, _, _, _)) = previous.get(&id) {
                 let in_game = kind == 2;
                 let online = kind >= 1;
                 if in_game && old != 2 {
@@ -1534,7 +1556,7 @@ pub(crate) fn watch_notifications(app: AppHandle) {
                 }
             }
         }
-        previous = ids
+        let next: HashMap<u64, PresenceKey> = ids
             .iter()
             .map(|&id| {
                 let state = presences.get(&id);
@@ -1543,10 +1565,69 @@ pub(crate) fn watch_notifications(app: AppHandle) {
                     (
                         state.map(|s| s.presence_type).unwrap_or(0),
                         state.and_then(|s| s.universe_id),
+                        state.and_then(|s| s.place_id),
+                        state.and_then(|s| s.game_id.clone()),
                     ),
                 )
             })
             .collect();
+        let changed = next != previous;
+        previous = next;
+        if waiting && (changed || !announced) {
+            announced = true;
+            if let Some(cached) = load_friends_cache(&app, &account) {
+                let mut universes: Vec<u64> =
+                    presences.values().filter_map(|state| state.universe_id).collect();
+                universes.sort_unstable();
+                universes.dedup();
+                let (games, icons) = if universes.is_empty() {
+                    (HashMap::new(), HashMap::new())
+                } else {
+                    (
+                        game_names(&client, cookie, &universes),
+                        game_icons(&client, cookie, &universes),
+                    )
+                };
+                let friends = cached
+                    .friends
+                    .iter()
+                    .map(|card| {
+                        let state = presences.get(&card.user_id).cloned().unwrap_or_default();
+                        let game_name = state
+                            .universe_id
+                            .and_then(|universe| games.get(&universe).cloned())
+                            .unwrap_or_else(|| state.last_location.clone());
+                        let game_icon = if state.presence_type == 2 {
+                            state
+                                .universe_id
+                                .and_then(|universe| icons.get(&universe).cloned())
+                                .unwrap_or_default()
+                        } else {
+                            String::new()
+                        };
+                        FriendCard {
+                            presence_type: state.presence_type,
+                            place_id: state.place_id,
+                            root_place_id: state.root_place_id,
+                            universe_id: state.universe_id,
+                            game_id: state.game_id,
+                            game_name,
+                            game_icon,
+                            last_online: state.last_online,
+                            ..card.clone()
+                        }
+                    })
+                    .collect();
+                let snapshot = FriendsSnapshot {
+                    profile: cached.profile,
+                    friends,
+                    pinned: cached.pinned,
+                    updated_at: Utc::now().to_rfc3339(),
+                };
+                save_friends_cache(&app, &snapshot);
+                let _ = app.emit_to("friends", "vstarstrap:friends-presence", &snapshot);
+            }
+        }
         if events.is_empty() {
             continue;
         }

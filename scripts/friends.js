@@ -25,6 +25,9 @@ let lastRefresh = 0;
 let refreshBusy = false;
 let searchQuery = '';
 const groupsCollapsed = new Set();
+// Incoming friend requests stay folded behind the small button beside refresh
+// until the user opens them for this window session.
+let requestsOpen = false;
 // Game folders are collapsed by default; only the games the user opened are
 // listed here. Searching temporarily expands every matching folder.
 const expandedGames = new Set();
@@ -348,23 +351,23 @@ function renderRequests() {
   const group = $('friendsRequestsGroup');
   const list = $('friendsRequestsList');
   const count = $('friendsRequestsCount');
-  if (!group || !list) return;
+  const button = $('friendsRequestsBtn');
+  const badge = $('friendsRequestsBadge');
+  if (!group || !list || !button || !badge) return;
   const visible = requests.length > 0;
-  group.hidden = !visible;
+  button.hidden = !visible;
+  badge.hidden = !visible;
+  badge.textContent = visible ? String(requests.length) : '';
+  button.setAttribute('aria-expanded', visible && requestsOpen ? 'true' : 'false');
+  group.hidden = !visible || !requestsOpen;
   if (!visible) {
     list.innerHTML = '';
     return;
   }
   count.textContent = `（${requests.length}）`;
-  const collapsed = groupsCollapsed.has('Requests');
-  list.innerHTML = collapsed ? '' : requests.map(requestCardHTML).join('');
-  list.hidden = collapsed;
-  const toggle = group.querySelector('.friends-group-toggle');
-  if (toggle) {
-    toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-    toggle.innerHTML = `<span class="ico sm">${svg(collapsed ? 'plus' : 'minus')}</span>`;
-  }
-  if (!collapsed) hydrate(list);
+  list.innerHTML = requestsOpen ? requests.map(requestCardHTML).join('') : '';
+  list.hidden = !requestsOpen;
+  if (requestsOpen) hydrate(list);
 }
 
 async function loadRequests({ silent = true } = {}) {
@@ -538,6 +541,10 @@ function friendFor(element) {
 
 function bind() {
   $('friendsRefreshBtn').addEventListener('click', () => { void refresh(false, true); });
+  $('friendsRequestsBtn').addEventListener('click', () => {
+    requestsOpen = !requestsOpen;
+    renderRequests();
+  });
   const searchInput = $('friendsSearchInput');
   searchInput?.addEventListener('input', event => {
     searchQuery = event.target.value || '';
@@ -674,5 +681,21 @@ if (desktop) {
     const payload = event.payload || {};
     if (payload.started === false) note(`Roblox 启动失败：${payload.error || '未知错误'}`, 'error');
     else if (payload.started) note('Roblox 已启动，正在加入好友所在的服务器。', 'ok');
+  });
+  // Live presence pushed by the backend while this window is visible.
+  void listen('vstarstrap:friends-presence', event => {
+    const data = event.payload;
+    if (!data || !Array.isArray(data.friends)) return;
+    if (snapshot.profile && data.profile && Number(data.profile.userId) !== Number(snapshot.profile.userId)) return;
+    snapshot = {
+      profile: data.profile || snapshot.profile,
+      friends: data.friends,
+      pinned: Array.isArray(data.pinned) ? data.pinned.map(Number) : snapshot.pinned,
+      updatedAt: data.updatedAt || snapshot.updatedAt
+    };
+    const scroller = $('friendsScroll');
+    const scrollTop = scroller?.scrollTop ?? 0;
+    render();
+    if (scroller) scroller.scrollTop = scrollTop;
   });
 }

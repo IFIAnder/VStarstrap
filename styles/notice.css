@@ -1,4 +1,5 @@
-/* VStarstrap. desktop notification (bottom-right toast for friend activity). */
+/* VStarstrap. desktop notification stack (bottom-right toasts for friend
+   activity). Cards rise from the bottom edge and stack upward like Steam. */
 html, body {
   background: transparent;
   margin: 0;
@@ -8,7 +9,6 @@ html, body {
 .notice-body {
   width: 100vw;
   height: 100vh;
-  padding: 4px;
   box-sizing: border-box;
   background: transparent;
   font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
@@ -19,31 +19,42 @@ html, body {
   height: 100%;
 }
 
+.notice-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+  padding: 7px 8px;
+  box-sizing: border-box;
+}
+
 .notice-card {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 100%;
-  padding: 10px 12px 10px 14px;
+  gap: 8px;
+  height: 50px;
+  padding: 5px 8px 5px 10px;
   box-sizing: border-box;
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--sys-surface-container-high);
   color: var(--sys-on-surface);
   border: 1px solid var(--sys-outline-variant);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.30);
   opacity: 0;
-  transform: translateY(14px);
-  transition: transform 0.26s cubic-bezier(0.2, 0, 0, 1), opacity 0.26s ease;
+  transform: translateY(26px) scale(0.96);
+  transition: transform 0.30s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
 }
+.notice-card[data-phase="shown"] { opacity: 1; transform: none; }
+.notice-card[data-phase="exit"] { opacity: 0; transform: translateY(8px) scale(0.98); }
 .notice-card[hidden] { display: none; }
-.notice-card[data-phase="shown"] { opacity: 1; transform: translateY(0); }
-.notice-card[data-phase="exit"] { opacity: 0; transform: translateY(10px); }
 
 .notice-avatar {
   flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   object-fit: cover;
   background: var(--sys-surface-container-highest);
 }
@@ -51,32 +62,22 @@ html, body {
 
 .notice-avatar-fallback {
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: 9px;
   background: var(--sys-secondary-container);
   color: var(--sys-on-secondary-container);
 }
 .notice-avatar-fallback[hidden] { display: none; }
-
-.ico {
-  width: 22px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.ico svg {
-  width: 100%;
-  height: 100%;
-  display: block;
+.notice-avatar-fallback svg {
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.1;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -86,12 +87,12 @@ html, body {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .notice-title {
-  font-size: 13.5px;
-  font-weight: 800;
+  font-size: 12px;
+  font-weight: 760;
   line-height: 1.35;
   color: var(--sys-on-surface);
   overflow: hidden;
@@ -100,7 +101,7 @@ html, body {
 }
 
 .notice-detail {
-  font-size: 11.5px;
+  font-size: 10.5px;
   line-height: 1.4;
   color: var(--sys-on-surface-variant);
   overflow: hidden;
@@ -110,12 +111,18 @@ html, body {
 
 .notice-badge {
   flex: none;
-  padding: 3px 9px;
+  padding: 2px 7px;
   border-radius: var(--shape-full);
   background: var(--sys-secondary-container);
   color: var(--sys-on-secondary-container);
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 .notice-badge:empty { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .notice-card { transform: none; transition: opacity 0.12s linear; }
+  .notice-card[data-phase="shown"] { opacity: 1; transform: none; }
+  .notice-card[data-phase="exit"] { opacity: 0; transform: none; }
+}

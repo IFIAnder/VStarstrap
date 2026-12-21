@@ -1218,9 +1218,19 @@ fn open_friends_window_now(app: &AppHandle) -> Result<(), String> {
         let _ = window.set_focus();
         return Ok(());
     }
+    // The friends window opens at the launcher's current height so the two
+    // side-by-side windows line up; clamp it to a usable range.
+    let height = app
+        .get_webview_window("main")
+        .and_then(|main| {
+            let scale = main.scale_factor().unwrap_or(1.0);
+            main.inner_size().ok().map(|size| size.to_logical::<f64>(scale).height)
+        })
+        .unwrap_or(820.0)
+        .clamp(420.0, 1200.0);
     tauri::WebviewWindowBuilder::new(app, "friends", tauri::WebviewUrl::App("friends.html".into()))
         .title("VStarstrap. 好友列表")
-        .inner_size(360.0, 640.0)
+        .inner_size(360.0, height)
         .min_inner_size(320.0, 420.0)
         .decorations(false)
         .transparent(false)
@@ -1438,8 +1448,11 @@ pub fn run() {
             linker::rb_linker_status,
             linker::rb_linker_qr,
             linker::rb_linker_logout,
+            linker::danmaku_send,
             activity::recent_game_icon,
             overlay::island_signal,
+            overlay::danmaku_signal,
+            overlay::danmaku_input_close,
             overlay::configure_overlay,
             overlay::overlay_snapshot,
             overlay::overlay_room_icon,
@@ -1544,6 +1557,8 @@ pub fn run() {
                 "main" => !matches!(invoke.message.command(), "island_signal" | "save_overlay_layout" | "overlay_room_icon"),
                 "overlay" => matches!(invoke.message.command(), "overlay_snapshot" | "overlay_room_icon" | "overlay_audio" | "overlay_action" | "save_overlay_layout"),
                 "island" => invoke.message.command() == "island_signal",
+                "danmaku" => invoke.message.command() == "danmaku_signal",
+                "danmaku-input" => matches!(invoke.message.command(), "danmaku_signal" | "danmaku_send" | "danmaku_input_close"),
                 // The friends window is our own local page. It needs the window
                 // plugin (drag region, minimize/close) and events (launch results)
                 // in addition to the friend/account commands, so treat it like the
@@ -1641,17 +1656,31 @@ pub fn run() {
 }
 
 fn watch_clients(app: AppHandle) {
+    let mut last: Option<Value> = None;
+    let mut installations: Option<Value> = None;
+    let mut tick: u32 = 0;
     loop {
+        // Installation folders only change after an update; scanning PE headers
+        // and shader directories every second is wasted work.
+        if installations.is_none() || tick % 5 == 0 {
+            if let Ok(value) = deployment::installations(&app) {
+                installations = Some(value);
+            }
+        }
+        tick = tick.wrapping_add(1);
         let mut snapshot = json!({});
-        if let Ok(installations) = deployment::installations(&app) {
-            snapshot["installations"] = installations;
+        if let Some(installations) = &installations {
+            snapshot["installations"] = installations.clone();
         }
         for (target, key) in [(Target::Player, "playerRunning"), (Target::Studio, "studioRunning")] {
             if let Ok(ids) = activity::running(target.exe()) {
                 snapshot[key] = json!(!ids.is_empty());
             }
         }
-        let _ = app.emit("vstarstrap:client-state", snapshot);
+        if last.as_ref() != Some(&snapshot) {
+            last = Some(snapshot.clone());
+            let _ = app.emit("vstarstrap:client-state", snapshot);
+        }
         thread::sleep(Duration::from_secs(1));
     }
 }
