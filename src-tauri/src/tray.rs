@@ -60,7 +60,7 @@ fn recent_menu(app: &AppHandle) -> Result<Submenu<tauri::Wry>, String> {
     let mut items: Vec<MenuItem<tauri::Wry>> = Vec::new();
     for game in games.iter().take(RECENT_LIMIT) {
         let title: String = game.title.chars().take(36).collect();
-        let label = if title.trim().is_empty() { format!("游戏 {}", game.id) } else { title };
+        let label = if title.trim().is_empty() { format!("{} {}", crate::i18n::pick("游戏", "遊戲", "Game"), game.id) } else { title };
         items.push(
             MenuItem::with_id(app, format!("{MENU_RECENT}{}", game.id), label, true, None::<&str>)
                 .map_err(menu_error)?,
@@ -68,25 +68,25 @@ fn recent_menu(app: &AppHandle) -> Result<Submenu<tauri::Wry>, String> {
     }
     if items.is_empty() {
         items.push(
-            MenuItem::with_id(app, format!("{MENU_RECENT}none"), "暂无最近游戏", false, None::<&str>)
+            MenuItem::with_id(app, format!("{MENU_RECENT}none"), crate::i18n::pick("暂无最近游戏", "暫無最近遊戲", "No recent games"), false, None::<&str>)
                 .map_err(menu_error)?,
         );
     }
     let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
         items.iter().map(|item| item as &dyn tauri::menu::IsMenuItem<tauri::Wry>).collect();
-    Submenu::with_items(app, "最近游戏", true, &refs).map_err(menu_error)
+    Submenu::with_items(app, crate::i18n::pick("最近游戏", "最近遊戲", "Recent games"), true, &refs).map_err(menu_error)
 }
 
 fn build_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, String> {
-    let show = MenuItem::with_id(app, MENU_SHOW, "显示 VStarstrap.", true, None::<&str>).map_err(menu_error)?;
+    let show = MenuItem::with_id(app, MENU_SHOW, crate::i18n::pick("显示 VStarstrap.", "顯示 VStarstrap.", "Show VStarstrap."), true, None::<&str>).map_err(menu_error)?;
     let launch_player =
-        MenuItem::with_id(app, MENU_LAUNCH_PLAYER, "启动 Roblox Player", true, None::<&str>).map_err(menu_error)?;
+        MenuItem::with_id(app, MENU_LAUNCH_PLAYER, crate::i18n::pick("启动 Roblox Player", "啟動 Roblox Player", "Launch Roblox Player"), true, None::<&str>).map_err(menu_error)?;
     let launch_studio =
-        MenuItem::with_id(app, MENU_LAUNCH_STUDIO, "启动 Roblox Studio", true, None::<&str>).map_err(menu_error)?;
-    let friends = MenuItem::with_id(app, MENU_FRIENDS, "打开好友列表", true, None::<&str>).map_err(menu_error)?;
+        MenuItem::with_id(app, MENU_LAUNCH_STUDIO, crate::i18n::pick("启动 Roblox Studio", "啟動 Roblox Studio", "Launch Roblox Studio"), true, None::<&str>).map_err(menu_error)?;
+    let friends = MenuItem::with_id(app, MENU_FRIENDS, crate::i18n::pick("打开好友列表", "開啟好友列表", "Open friends list"), true, None::<&str>).map_err(menu_error)?;
     let top_separator = PredefinedMenuItem::separator(app).map_err(menu_error)?;
     let bottom_separator = PredefinedMenuItem::separator(app).map_err(menu_error)?;
-    let quit = MenuItem::with_id(app, MENU_QUIT, "退出 VStarstrap.", true, None::<&str>).map_err(menu_error)?;
+    let quit = MenuItem::with_id(app, MENU_QUIT, crate::i18n::pick("退出 VStarstrap.", "退出 VStarstrap.", "Quit VStarstrap."), true, None::<&str>).map_err(menu_error)?;
     let recent = recent_menu(app)?;
     let items: [&dyn tauri::menu::IsMenuItem<tauri::Wry>; 8] = [
         &show,

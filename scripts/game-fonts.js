@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
+import { translateText } from './i18n.js';
 
 const byId = id => document.getElementById(id);
 const MAX_BYTES = 64 * 1024 ** 2;
@@ -144,8 +145,8 @@ export function createGameFonts({ desktop, getState, changed }) {
       // here, so use the native dialog plugin and read the picked file in Rust.
       const path = await open({
         multiple: false,
-        title: '选择字体文件',
-        filters: [{ name: '字体文件', extensions: ['ttf', 'otf', 'ttc'] }]
+        title: translateText('选择字体文件'),
+        filters: [{ name: translateText('字体文件'), extensions: ['ttf', 'otf', 'ttc'] }]
       });
       if (!path) return;
       const name = String(path).split(/[\\/]/).pop() || '字体文件.ttf';

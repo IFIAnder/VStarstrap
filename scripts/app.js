@@ -1,4 +1,5 @@
 import "./release-guard.js";
+import { setLanguage, translateText } from './i18n.js';
 import { version as appVersion } from '../package.json';
 import './components.js';
 import { bindLinker } from './linker.js';
@@ -84,6 +85,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       followSystem: false
     },
     contrast: 'standard',
+    language: 'zh-CN',
     overlay: overlayDefaults,
     overlayTempDisabled: false,
     hudTempDisabled: false,
@@ -409,7 +411,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   async function confirmAction(text) {
-    return isTauri ? confirm(text, { title: 'VStarstrap.', kind: 'warning' }) : window.confirm(text);
+    return isTauri ? confirm(translateText(text), { title: 'VStarstrap.', kind: 'warning' }) : window.confirm(translateText(text));
   }
 
   async function runOperation(event, payload) {
@@ -483,7 +485,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       }
       if (event === 'openModsFolder') return await tauri.call('open_mods_folder');
       if (event === 'importMod') {
-        const sourcePath = await open({ directory: true, multiple: false, title: '选择包含 content 或 shaders 的 Mod 文件夹' });
+        const sourcePath = await open({ directory: true, multiple: false, title: translateText('选择包含 content 或 shaders 的 Mod 文件夹') });
         if (!sourcePath) return null;
         mergeMods(await tauri.call('import_mod', { sourcePath }) || []);
         showSnackbar('已导入资源包，开启后于下次启动应用');
@@ -526,6 +528,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       ? backend.playerAllowedFlags
       : [...FALLBACK_ALLOWED_FLAGS];
     state.playerAllowlistUpdatedAt = backend.playerAllowlistUpdatedAt || null;
+    setLanguage(state.language || 'zh-CN');
     initRender();
   }
 
@@ -608,6 +611,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     // them from saved config, and never export them in getConfig().
     next.overlayTempDisabled = false;
     next.hudTempDisabled = false;
+    next.language = ['zh-CN', 'zh-TW', 'en'].includes(config?.language) ? config.language : 'zh-CN';
     next.launcherAutoUpdate = config?.launcherAutoUpdate !== false;
     next.theme = { ...next.theme, followSystem: config?.theme?.followSystem === true };
     next.lastServer = normalizeLastServer(config?.lastServer);
@@ -703,6 +707,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('quickThemeBtn').setAttribute('aria-label', isLight ? '切换到深色' : '切换到浅色');
     document.getElementById('customSeedPicker').value = state.theme.color;
     document.getElementById('selThemeVariant').value = state.theme.variant;
+    const languageSelect = document.getElementById('selLanguage');
+    if (languageSelect) languageSelect.value = state.language || 'zh-CN';
     setSwitchState(document.getElementById('swExpressiveMotion'), state.theme.expressiveMotion);
     setSwitchState(document.getElementById('swFollowSystem'), state.theme.followSystem === true);
 
@@ -803,8 +809,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     try {
       path = await open({
         multiple: false,
-        title: `选择${label}`,
-        filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif'] }]
+        title: translateText(`选择${label}`),
+        filters: [{ name: translateText('图片'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif'] }]
       });
     } catch (error) {
       showSnackbar(`无法打开文件选择器：${String(error?.message || error)}`, 'alert');
@@ -1818,7 +1824,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       return null;
     }
     try {
-      const picked = await open({ directory: true, multiple: false, title: '选择目录' });
+      const picked = await open({ directory: true, multiple: false, title: translateText('选择目录') });
       return typeof picked === 'string' && picked ? picked : null;
     } catch (error) {
       showSnackbar(`无法打开目录选择器：${error?.message || error}`, 'alert');
@@ -4100,6 +4106,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     return {
       theme: clone(state.theme),
       contrast: state.contrast || 'standard',
+      language: state.language || 'zh-CN',
       integrations: clone(state.integrations),
       overlay: clone(state.overlay),
       customApps: clone(state.customApps),
@@ -4537,7 +4544,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('chooseAppBtn').addEventListener('click', async () => {
       if (!isTauri) return showSnackbar('请在桌面版选择本地程序', 'alert');
       try {
-        const path = await open({ multiple: false, filters: [{ name: 'Windows 程序', extensions: ['exe'] }] });
+        const path = await open({ multiple: false, filters: [{ name: translateText('Windows 程序'), extensions: ['exe'] }] });
         if (!path) return;
         document.getElementById('customAppPath').value = path;
         document.getElementById('customAppName').value ||= path.split(/[\\/]/).pop().replace(/\.exe$/i, '');
@@ -4764,6 +4771,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       applyTheme();
       markDirty(true);
     });
+    document.getElementById('selLanguage')?.addEventListener('change', e => {
+      const value = ['zh-CN', 'zh-TW', 'en'].includes(e.target.value) ? e.target.value : 'zh-CN';
+      state.language = value;
+      setLanguage(value);
+      applyTheme();
+      void runOperation('saveConfig', getConfig());
+    });
     document.getElementById('swExpressiveMotion').addEventListener('change', e => {
       state.theme.expressiveMotion = getSwitchState(e.target);
       applyTheme();
@@ -4878,7 +4892,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     document.getElementById('importFullConfigBtn').addEventListener('click', async () => {
       if (!isTauri) { fullConfigFileInput.click(); return; }
       try {
-        const text = await readPickedText([{ name: 'VStarstrap 配置备份', extensions: ['json'] }]);
+        const text = await readPickedText([{ name: translateText('VStarstrap 配置备份'), extensions: ['json'] }]);
         if (text === null) return;
         applyFullConfigBackup(JSON.parse(text));
       } catch (error) {

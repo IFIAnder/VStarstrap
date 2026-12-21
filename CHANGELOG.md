@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.7-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.6-alpha...v0.5.7-alpha) (2026-12-22)
+
+
+### 新功能
+
+* **app:** 新增界面语言支持：可在「外观 → 语言」切换简体中文、繁体中文与英语，切换后立即生效并同步到所有窗口；托盘菜单、状态胶囊与原生提示也会跟随所选语言
+
+
 ## [0.5.6-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.5-alpha...v0.5.6-alpha) (2026-12-21)
 
 

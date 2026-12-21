@@ -1,4 +1,6 @@
 import "../../scripts/release-guard.js";
+import "../../scripts/i18n.js";
+import { translateText } from "../../scripts/i18n.js";
 import '@m3e/web/theme';
 import '@m3e/web/icon-button';
 import '@m3e/web/switch';
@@ -28,7 +30,7 @@ async function connect() {
   api.on('browseDirectory', async event => {
     event.preventDefault();
     try {
-      const path = await open({ directory: true, multiple: false, title: '选择 VStarstrap 安装目录' });
+      const path = await open({ directory: true, multiple: false, title: translateText('选择 VStarstrap 安装目录') });
       if (path) api.setInstallPath(path);
     } catch (error) { api.toast(message(error)); }
   });

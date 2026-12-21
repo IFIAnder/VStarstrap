@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { confirm } from '@tauri-apps/plugin-dialog';
+import { translateText } from './i18n.js';
 
 const $ = name => document.getElementById(`rb${name}`);
 const labels = {
@@ -134,7 +135,7 @@ export async function bindLinker(desktop) {
   });
   $('Save').addEventListener('click', () => action(save));
   $('Forget').addEventListener('click', () => action(async () => {
-    if (!await confirm('清除此设备保存的 B 站和 Roblox 登录信息？直播间号和联动设置将保留。', { title: 'RB-Linker', kind: 'warning' })) return;
+    if (!await confirm(translateText('清除此设备保存的 B 站和 Roblox 登录信息？直播间号和联动设置将保留。'), { title: 'RB-Linker', kind: 'warning' })) return;
     await invoke('rb_linker_logout');
     renderConfig(await invoke('rb_linker_get_config'));
     $('Last').hidden = true;

@@ -1,4 +1,5 @@
 import './release-guard.js';
+import './i18n.js';
 import '@m3e/web/theme';
 import './icons.js';
 import './monet.js';

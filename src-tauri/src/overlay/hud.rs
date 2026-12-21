@@ -72,12 +72,12 @@ fn items(
             status
                 .started
                 .map(|t| duration(t.elapsed().as_secs()))
-                .unwrap_or_else(|| "准备录制".into()),
+                .unwrap_or_else(|| crate::i18n::pick("准备录制", "準備錄製", "Preparing to record").into()),
         ));
     }
     // The explicit display-capture privacy warning is not a cosmetic HUD setting.
     if status.monitor && (status.recording || status.replay) {
-        items.push((Screen, "屏幕采集".into()));
+        items.push((Screen, crate::i18n::pick("屏幕采集", "螢幕擷取", "Screen capture").into()));
     }
     if !prefs.hud {
         return items;
@@ -95,19 +95,19 @@ fn items(
         } else if let Some(ms) = room.and_then(|r| r.metrics.connect_ms) {
             // A relay may drop ICMP entirely. Label this one-off value so
             // it cannot be mistaken for a frozen real-time Ping reading.
-            items.push((Ping, format!("建连 {ms} ms")));
+            items.push((Ping, format!("{} {ms} ms", crate::i18n::pick("建连", "連線", "Connect"))));
         }
     }
     if capture {
         if status.highlight.is_some_and(|t| t.elapsed().as_secs() < 3) {
-            items.push((Saved, "回放已保存".into()));
+            items.push((Saved, crate::i18n::pick("回放已保存", "回放已儲存", "Replay saved").into()));
         } else if status.replay && !status.pending && status.seconds > 0 {
             items.push((
                 Replay,
                 if status.saving {
-                    "保存中"
+                    crate::i18n::pick("保存中", "儲存中", "Saving")
                 } else {
-                    "回放就绪"
+                    crate::i18n::pick("回放就绪", "回放就緒", "Replay ready")
                 }
                 .into(),
             ));

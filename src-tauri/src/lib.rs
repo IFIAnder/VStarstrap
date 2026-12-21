@@ -7,6 +7,7 @@ mod deployment;
 mod diagnostics;
 mod discord;
 mod game_fonts;
+mod i18n;
 mod image_tools;
 #[cfg(windows)]
 mod installer;
@@ -407,9 +408,20 @@ fn save_config(app: AppHandle, config: Value) -> Result<(),String> {
     config["schemaVersion"]=json!(3);
     config["updatedAt"]=json!(Utc::now().to_rfc3339());
     write_config(&app,&config)?;
+    i18n::load(&app);
+    tray::refresh(&app);
+    apply_window_titles(&app);
     activity::configure(&app,&config);
     account::sync_notify_prefs(&app);
     Ok(())
+}
+
+/// Keeps native window titles in sync with the interface language.
+fn apply_window_titles(app: &AppHandle) {
+    let friends = i18n::pick("VStarstrap. 好友列表", "VStarstrap. 好友列表", "VStarstrap. Friends");
+    if let Some(window) = app.get_webview_window("friends") {
+        let _ = window.set_title(friends);
+    }
 }
 
 fn valid_discord_id(id: &str) -> bool {
@@ -1239,7 +1251,7 @@ fn open_friends_window_now(app: &AppHandle) -> Result<(), String> {
         .unwrap_or(820.0)
         .clamp(420.0, 1200.0);
     tauri::WebviewWindowBuilder::new(app, "friends", tauri::WebviewUrl::App("friends.html".into()))
-        .title("VStarstrap. 好友列表")
+        .title(i18n::pick("VStarstrap. 好友列表", "VStarstrap. 好友列表", "VStarstrap. Friends"))
         .inner_size(360.0, height)
         .min_inner_size(320.0, 420.0)
         .decorations(false)
@@ -1408,15 +1420,35 @@ fn install_panic_dialog() {
         if text.contains("Failed to setup app") || text.to_lowercase().contains("webview") {
             use windows::core::HSTRING;
             use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
-            let message = format!(
-                "无法显示 VStarstrap 的界面（WebView2 启动失败）。\n\n\
-                 请检查以下可能原因：\n\
-                 · 尚未安装 Microsoft Edge WebView2 运行时：安装后重试；\n\
-                 · 程序或安装包位于受限目录（受管控的工作区、只读位置等）：\n\
-                   请把它移到桌面或下载文件夹等普通目录后再运行；\n\
-                 · 也可以尝试右键“以管理员身份运行”。\n\n\
-                 技术信息：{text}"
-            );
+            let message = match i18n::system() {
+                i18n::Language::Simplified => format!(
+                    "无法显示 VStarstrap 的界面（WebView2 启动失败）。\n\n\
+                     请检查以下可能原因：\n\
+                     · 尚未安装 Microsoft Edge WebView2 运行时：安装后重试；\n\
+                     · 程序或安装包位于受限目录（受管控的工作区、只读位置等）：\n\
+                       请把它移到桌面或下载文件夹等普通目录后再运行；\n\
+                     · 也可以尝试右键“以管理员身份运行”。\n\n\
+                     技术信息：{text}"
+                ),
+                i18n::Language::Traditional => format!(
+                    "無法顯示 VStarstrap 的介面（WebView2 啟動失敗）。\n\n\
+                     請檢查以下可能原因：\n\
+                     · 尚未安裝 Microsoft Edge WebView2 執行階段：安裝後重試；\n\
+                     · 程式或安裝包位於受限目錄（受管控的工作區、唯讀位置等）：\n\
+                       請將它移到桌面或下載資料夾等一般目錄後再執行；\n\
+                     · 也可以嘗試右鍵「以系統管理員身分執行」。\n\n\
+                     技術資訊：{text}"
+                ),
+                i18n::Language::English => format!(
+                    "VStarstrap could not show its interface (WebView2 failed to start).\n\n\
+                     Check these possible causes:\n\
+                     · Microsoft Edge WebView2 Runtime is not installed: install it and try again;\n\
+                     · The program or installer is in a restricted location (managed workspace, read-only folder, etc.):\n\
+                       move it to a normal folder such as Desktop or Downloads and run it again;\n\
+                     · You can also try right-clicking it and choosing \"Run as administrator\".\n\n\
+                     Technical details: {text}"
+                ),
+            };
             unsafe {
                 MessageBoxW(
                     std::ptr::null_mut(),
@@ -1535,6 +1567,7 @@ pub fn run() {
         .manage(overlay::Overlay::default())
         .manage(linker::Linker::default())
         .setup(|app| {
+            i18n::load(app.handle());
             overlay::setup(app)?;
             let handle=app.handle().clone();
             thread::spawn(move ||watch_clients(handle));
@@ -1893,6 +1926,7 @@ fn toast(app:&AppHandle,text:&str){
 pub(crate) fn default_config() -> Value {
     json!({
         "schemaVersion": 3,
+        "language": "zh-CN",
         "theme": {
             "color": "#C9B6F2",
             "scheme": "dark",
@@ -1993,6 +2027,9 @@ fn normalize_config(mut cfg:Value)->Result<Value,String>{
         cfg["overlay"]["hud"]=json!(true);
     }
     let mut cfg=merge_defaults(default_config(),cfg);
+    if !matches!(cfg["language"].as_str(),Some("zh-CN"|"zh-TW"|"en")) {
+        cfg["language"]=json!("zh-CN");
+    }
     for field in ["theme","engine","integrations","deployment","fastFlags"]{
         if !cfg[field].is_object(){return Err(format!("配置项 {field} 必须是对象"));}
     }
