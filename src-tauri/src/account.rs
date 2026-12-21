@@ -1255,6 +1255,42 @@ pub(crate) fn respond_friend_request(app: &AppHandle, user_id: u64, accept: bool
     Err("处理好友请求失败：缺少校验令牌".into())
 }
 
+/// Roblox private servers are joined with the server's access code; a plain
+/// place + instance deep link is rejected ("no permission").
+fn private_server_access_code(client: &Client, cookie: &str, place: u64, job: &str) -> Option<String> {
+    let mut cursor = String::new();
+    for _ in 0..8 {
+        let mut url = format!("{GAMES_API}/v1/games/{place}/private-servers?limit=100&sortOrder=Desc");
+        if !cursor.is_empty() {
+            url.push_str("&cursor=");
+            url.push_str(&encode_query(&cursor));
+        }
+        let response = client.get(&url).header(COOKIE, cookie).send().ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let parsed = response.json::<Value>().ok()?;
+        for server in parsed["data"].as_array().into_iter().flatten() {
+            if server["id"].as_str() == Some(job) {
+                let code = server["accessCode"].as_str()?;
+                if valid_access_code(code) {
+                    return Some(code.to_owned());
+                }
+            }
+        }
+        cursor = parsed["nextPageCursor"].as_str().unwrap_or_default().to_owned();
+        if cursor.is_empty() {
+            return None;
+        }
+    }
+    None
+}
+
+pub(crate) fn valid_access_code(code: &str) -> bool {
+    (16..=64).contains(&code.len())
+        && code.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
 /// Launches Player straight into the server a friend is playing in.
 pub(crate) fn friend_join(app: &AppHandle, user_id: u64) -> Result<(), String> {
     let account = load_account(app).ok_or_else(|| "请先登录 Roblox 账号".to_string())?;
@@ -1268,6 +1304,9 @@ pub(crate) fn friend_join(app: &AppHandle, user_id: u64) -> Result<(), String> {
     }
     let place = state.place_id.ok_or_else(|| "无法获取该好友所在的服务器".to_string())?;
     let job = state.game_id.clone().filter(|job| valid_job_id(job));
+    let access_code = job
+        .as_deref()
+        .and_then(|job| private_server_access_code(&client, &account.cookie, place, job));
     let config = read_config(app)?;
     let inner = app.clone();
     let state = app.state::<RuntimeState>();
@@ -1294,6 +1333,7 @@ pub(crate) fn friend_join(app: &AppHandle, user_id: u64) -> Result<(), String> {
             rematch: false,
             from_protocol: false,
             job_id: job,
+            access_code,
             safe: false,
         },
     );

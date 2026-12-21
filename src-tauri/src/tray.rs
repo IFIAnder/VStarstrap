@@ -183,6 +183,7 @@ fn tray_launch(app: &AppHandle, mode: &str, place: Option<String>) -> Result<(),
             rematch: false,
             from_protocol: false,
             job_id: None,
+            access_code: None,
             safe: false,
         },
     );

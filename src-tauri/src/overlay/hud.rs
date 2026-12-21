@@ -1,7 +1,7 @@
 //! A content-sized native status pill. It has no input surface, WebView or
 //! hotkey affordance. FPS sampling can run before the first visible reading.
 mod dxgi;
-mod frames;
+pub(super) mod frames;
 pub(crate) use dxgi::stop_trace;
 mod surface;
 use super::{

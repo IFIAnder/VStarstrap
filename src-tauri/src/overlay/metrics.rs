@@ -1,5 +1,6 @@
-//! Ephemeral readings from the existing opt-in Player log tail. Never use the
-//! frame cap, capture rate, HTTP timings, or scripts' [FLog::Output] messages.
+//! Ephemeral readings from the existing opt-in Player log tail and from the
+//! Player process's WDDM counters. Never use the frame cap, replay capture rate,
+//! HTTP timings, or scripts' [FLog::Output] messages.
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -104,6 +105,13 @@ impl Metrics {
     pub(crate) fn values(mut self, now: i64) -> (Option<u16>, Option<u16>) {
         self.expire(now);
         (self.fps.map(|v| v.1), self.ping.map(|v| v.1))
+    }
+    /// Records a locally measured presentation rate (WDDM counters). Like a
+    /// log reading it expires; callers overwrite it on every tick.
+    pub(crate) fn measured(&mut self, now: i64, fps: u16) {
+        if (1..=2000).contains(&fps) {
+            self.fps = Some((now, fps));
+        }
     }
 }
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.6-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.5-alpha...v0.5.6-alpha) (2026-12-21)
+
+
+### 修复
+
+* **friends:** 修复在好友列表加入好友的私人服务器时提示「无权限加入」：启动前在好友所在服务器的运行实例中匹配 Job ID 并自动附带访问码（`accessCode`），与 Roblox 官方加入流程一致
+* **overlay:** 修复私人服务器被错误显示为「公开服务器」：经 VStarstrap 解析访问码发起的加入会直接标记为私人服务器，并识别新版客户端的私人 / 保留服务器传送日志标记；私人服务器的直连链接与重连入口相应隐藏
+* **overlay:** 修复 D3D11 下无法获取 FPS：改用 WDDM 队列包提交计数为主、画面提交计数与游戏日志为辅的采样方式，D3D11 与 Vulkan 均可显示实时 FPS，状态胶囊、性能提示与会话性能报告随之生效
+
+
 ## [0.5.5-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.0-alpha...v0.5.5-alpha) (2026-12-21)
 
 

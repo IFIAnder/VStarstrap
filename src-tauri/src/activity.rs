@@ -5,8 +5,8 @@ use experience::{Catalog, Experience};
 use regex::Regex;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::Ipv4Addr;
-use std::sync::mpsc;
-use std::time::{Instant, SystemTime};
+use std::sync::{mpsc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 #[cfg(windows)]
 pub(super) fn running(exe:&str)->Result<Vec<u32>,String> {
@@ -117,6 +117,51 @@ impl Tail {
     }
 }
 
+/// Joins VStarstrap started into a friend's private server. Modern Player logs
+/// do not mark them, so remember the room for a while.
+struct PrivateJoin {
+    place: u64,
+    job: String,
+    code: String,
+    expires: Instant,
+}
+
+fn private_joins() -> &'static Mutex<Vec<PrivateJoin>> {
+    static JOINS: OnceLock<Mutex<Vec<PrivateJoin>>> = OnceLock::new();
+    JOINS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+pub(crate) fn remember_private_join(place: u64, job: &str, code: &str) {
+    let mut joins = lock(private_joins());
+    let now = Instant::now();
+    joins.retain(|join| join.expires > now && !(join.place == place && join.job.eq_ignore_ascii_case(job)));
+    joins.push(PrivateJoin {
+        place,
+        job: job.to_ascii_lowercase(),
+        code: code.to_owned(),
+        expires: now + Duration::from_secs(6 * 60 * 60),
+    });
+    if joins.len() > 16 {
+        joins.remove(0);
+    }
+}
+
+fn is_private_join(place: u64, job: &str) -> bool {
+    let now = Instant::now();
+    lock(private_joins())
+        .iter()
+        .any(|join| join.place == place && join.expires > now && job.eq_ignore_ascii_case(&join.job))
+}
+
+/// The access code of a private room this session launched into recently.
+pub(crate) fn private_join_access_code(place: u64, job: &str) -> Option<String> {
+    let now = Instant::now();
+    lock(private_joins())
+        .iter()
+        .find(|join| join.place == place && join.expires > now && job.eq_ignore_ascii_case(&join.job))
+        .map(|join| join.code.clone())
+}
+
 struct Candidate {
     place: u64,
     universe: Option<u64>,
@@ -208,18 +253,38 @@ impl Signals {
             }
             return None;
         }
+        // Modern clients mark reserved/private joins on the doTeleport entry:
+        // join types 4 (NewGamePrivateGame) and 6 (SpecificPrivateGame).
+        if line.contains("[FLog::UgcExperienceController] UgcExperienceController: doTeleport: joinScriptUrl") {
+            let join_type = line
+                .split_once("JoinTypeId\"%3a")
+                .and_then(|(_, tail)| tail.split_once("%2c"))
+                .and_then(|(digits, _)| digits.parse::<u32>().ok());
+            if matches!(join_type, Some(4 | 6)) {
+                if let Some(game) = &mut self.pending {
+                    game.restricted = true;
+                    game.reserved = true;
+                } else {
+                    self.restricted = true;
+                    self.reserved = true;
+                }
+            }
+            return None;
+        }
         if let Some(c) = self.joining.captures(line) {
+            let place = c[2].parse().ok()?;
+            let job = c[1].to_owned();
             self.pending = Some(Candidate {
-                place: c[2].parse().ok()?,
+                place,
                 universe: None,
-                job: c[1].to_owned(),
+                restricted: is_private_join(place, &job) || std::mem::take(&mut self.restricted),
+                reserved: std::mem::take(&mut self.reserved),
+                job,
                 ip: c[3].parse().ok()?,
                 relay: None,
                 metrics: overlay::Metrics::default(),
                 seen: Instant::now(),
                 started: time,
-                restricted: std::mem::take(&mut self.restricted),
-                reserved: std::mem::take(&mut self.reserved),
             });
             return None;
         }
@@ -231,6 +296,13 @@ impl Signals {
             };
             if field("placeid:") == Some(pending.place) {
                 pending.universe = field("universeid:").filter(|&id| id != 0);
+                let referral = report
+                    .split(',')
+                    .find_map(|s| s.trim().strip_prefix("referral_page:"))
+                    .unwrap_or_default();
+                if referral.contains("RequestPrivateGame") || referral.contains("GameDetailPageJSHybridEvent") {
+                    pending.restricted = true;
+                }
             }
         } else if let Some(c) = self.relay.captures(line) {
             let port = c[2].parse::<u16>().ok()?;
@@ -522,6 +594,8 @@ struct Session {
     perf: Vec<(f64, Option<u16>, Option<u16>)>,
     #[cfg(windows)]
     ping: overlay::ServerPing,
+    #[cfg(windows)]
+    fps: overlay::PresentFps,
     notice_pending: Option<Instant>,
     job: String,
     announced: bool,
@@ -584,6 +658,8 @@ impl Session {
             perf: Vec::new(),
             #[cfg(windows)]
             ping: overlay::ServerPing::new(ip),
+            #[cfg(windows)]
+            fps: overlay::PresentFps::default(),
             notice_pending: player.map(|_| Instant::now()),
         }
     }
@@ -627,7 +703,13 @@ impl Session {
         }
         self.metrics.expire(Utc::now().timestamp_millis());
         #[cfg(windows)]
-        let metrics = self.ping.sample(app, self.player, self.metrics);
+        let metrics = {
+            let mut metrics = self.ping.sample(app, self.player, self.metrics);
+            if let Some(fps) = self.player.and_then(|pid| self.fps.sample(pid)) {
+                metrics.measured(Utc::now().timestamp_millis(), fps);
+            }
+            metrics
+        };
         #[cfg(not(windows))]
         let metrics = self.metrics;
         // Record the live reading for the end-of-session performance report.
@@ -847,5 +929,42 @@ mod tests {
         let next = join(&mut s, 6, 11, 55);
         assert!(!next.restricted);
         assert_ne!(next.started, first.started);
+    }
+
+    #[test]
+    fn friend_joins_with_an_access_code_are_private_servers() {
+        let mut s = Signals::new();
+        let job = "00000000-1111-2222-3333-444444444444";
+        remember_private_join(77, job, "server-access-code-0123456789");
+        assert_eq!(
+            private_join_access_code(77, job).as_deref(),
+            Some("server-access-code-0123456789")
+        );
+        assert_eq!(private_join_access_code(77, "00000000-1111-2222-3333-555555555555"), None);
+        let game = join(&mut s, 2, 77, 55);
+        assert!(game.restricted);
+        assert!(!game.reserved);
+        let other = join(&mut s, 4, 78, 55);
+        assert!(!other.restricted);
+    }
+
+    #[test]
+    fn modern_private_join_markers_are_detected() {
+        let mut s = Signals::new();
+        let job = "00000000-1111-2222-3333-444444444444";
+        line(&mut s, 1, &format!("[FLog::Output] ! Joining game '{job}' place 15 at 192.0.2.1"));
+        line(&mut s, 1, "[FLog::GameJoinLoadTime] Report game_join_loadtime: placeid:15, join_time:13, universeid:55, referral_page:RequestPrivateGame, userid:1,");
+        let Some(Signal::Join(game)) = line(&mut s, 1, "[FLog::Network] serverId: 192.0.2.1|3000") else {
+            panic!("expected a confirmed join");
+        };
+        assert!(game.restricted);
+
+        let mut s = Signals::new();
+        line(&mut s, 1, "[FLog::UgcExperienceController] UgcExperienceController: doTeleport: joinScriptUrl JoinTypeId\"%3a4%2c");
+        line(&mut s, 2, &format!("[FLog::Output] ! Joining game '{job}' place 16 at 192.0.2.1"));
+        let Some(Signal::Join(game)) = line(&mut s, 2, "[FLog::Network] serverId: 192.0.2.1|3000") else {
+            panic!("expected a confirmed join");
+        };
+        assert!(game.restricted && game.reserved);
     }
 }

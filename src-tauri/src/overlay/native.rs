@@ -117,6 +117,26 @@ impl Player {
                 })
         }
     }
+    /// Finds the Player's visible top-level window for a process id.
+    pub(super) fn player_from_pid(pid: u32) -> Option<Player> {
+        struct Search {
+            pid: u32,
+            window: Option<HWND>,
+        }
+        unsafe extern "system" fn find(hwnd: HWND, data: isize) -> i32 {
+            let search = &mut *(data as *mut Search);
+            let mut owner = 0;
+            GetWindowThreadProcessId(hwnd, &mut owner);
+            if owner == search.pid && IsWindowVisible(hwnd) != 0 {
+                search.window = Some(hwnd);
+                return 0;
+            }
+            1
+        }
+        let mut search = Search { pid, window: None };
+        unsafe { EnumWindows(Some(find), &mut search as *mut Search as isize) };
+        Player::identify(search.window?)
+    }
     pub fn valid(self) -> bool {
         Self::identify(self.window()) == Some(self)
     }

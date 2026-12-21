@@ -303,6 +303,9 @@ pub struct LaunchRequest {
     /// Server instance to join with a game_id (used to follow a friend).
     #[serde(default)]
     pub job_id: Option<String>,
+    /// Private server access code needed to join a private server instance.
+    #[serde(default)]
+    pub access_code: Option<String>,
     /// Safe launch: skip FastFlags, resource packs, custom fonts, frame cap and
     /// the overlay/HUD for this run, and start with the default argument.
     #[serde(default)]
@@ -471,6 +474,13 @@ pub(crate) fn start_launch(app:AppHandle,mut request:LaunchRequest)->Result<(),S
     }
     if request.rematch && request.rejoin_job.is_none() { return Err("重新匹配需要当前公开房间".into()); }
     if request.rejoin_job.is_some() && (request.mode!="player" || request.game_id.is_some()) { return Err("重连仅适用于当前 Player".into()); }
+    if request.access_code.as_deref().is_some_and(|code| !account::valid_access_code(code)) { return Err("无效的私人服务器访问码".into()); }
+    if request.access_code.is_some() && ((request.mode != "player" && request.mode != "multi")
+        || request.game_id.is_none()
+        || request.job_id.as_deref().filter(|job| account::valid_job_id(job)).is_none()
+        || request.rejoin_job.is_some() || request.from_protocol) {
+        return Err("私人服务器访问码缺少房间信息".into());
+    }
     request.config=normalize_config(request.config)?;
     let mode=request.mode.clone();
     let phase=*lock(&app.state::<RuntimeState>().launch);
@@ -1718,9 +1728,17 @@ fn launch_worker(app:&AppHandle,request:LaunchRequest)->Result<LaunchResult,Stri
         None if request.from_protocol => protocol::startup()?,
         None=>{
             let mut arg=launch_argument(&request.mode,request.game_id.as_deref())?;
-            if let (Some(uri),Some(job))=(arg.as_mut(),request.job_id.as_deref().filter(|job| account::valid_job_id(job))) {
+            if let (Some(uri),Some(job),Some(place))=(arg.as_mut(),request.job_id.as_deref().filter(|job| account::valid_job_id(job)),request.game_id.as_deref()) {
                 uri.push_str("&gameInstanceId=");
                 uri.push_str(job);
+                // Private server instances reject a bare place + instance link;
+                // Roblox also needs the server's access code.
+                let place_id=place.parse::<u64>().ok();
+                if let Some(code)=request.access_code.clone().or_else(|| place_id.and_then(|place| activity::private_join_access_code(place,job))) {
+                    uri.push_str("&accessCode=");
+                    uri.push_str(&code);
+                    if let Some(place)=place_id { activity::remember_private_join(place,job,&code); }
+                }
             }
             arg
         }

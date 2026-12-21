@@ -31,6 +31,19 @@ pub(crate) use latency::ServerPing;
 #[cfg(windows)]
 mod native;
 
+/// Samples the Player's presentation rate from the WDDM counters.
+#[cfg(windows)]
+#[derive(Default)]
+pub(crate) struct PresentFps(hud::frames::Frames);
+
+#[cfg(windows)]
+impl PresentFps {
+    pub(crate) fn sample(&mut self, pid: u32) -> Option<u16> {
+        let player = native::Player::player_from_pid(pid)?;
+        self.0.sample(player)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct Preferences {
