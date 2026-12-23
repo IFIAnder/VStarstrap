@@ -171,7 +171,7 @@
       if (showBanner) {
         document.getElementById('updateBannerTitle').textContent = `发现新版本 v${latestUpdate.latestVersion}`;
         document.getElementById('updateBannerDesc').textContent =
-          '自动选择 GitHub 直连或 GH Proxy 加速，校验通过后启动新版安装程序。';
+          '点击「下载最新版」将下载并运行最新版本安装程序；继续安装则安装当前安装包。';
       }
     }
     document.getElementById('welcomeSplitToggle').hidden = uninstallOnly;
@@ -298,28 +298,10 @@
     emit('downloadLatest', { latestVersion: latestUpdate.latestVersion });
   }
 
-  function startExecution(force = false) {
+  function startExecution() {
     if (state.busy || state.step > 1) return;
-    if (!force && state.mode === 'install' && !uninstallOnly) {
-      if (checkingUpdate) {
-        toast('正在检查 GitHub 最新版本…');
-        let settled = false;
-        const proceed = (timedOut) => {
-          if (settled) return;
-          settled = true;
-          if (!timedOut && latestUpdate?.updateAvailable && latestUpdate?.installer) startLatestDownload();
-          else startExecution(true);
-        };
-        updateWaiters.push(() => proceed(false));
-        // 网络不通时不无限等待：4 秒后直接安装当前安装包。
-        setTimeout(() => proceed(true), 4000);
-        return;
-      }
-      if (latestUpdate?.updateAvailable && latestUpdate?.installer) {
-        startLatestDownload();
-        return;
-      }
-    }
+    // Installing always installs this package's own version. A newer release
+    // is only downloaded when the user clicks the update banner button.
     const input = document.getElementById('installPathInput');
     if (state.mode === 'install' && !input.value.trim()) {
       goToStep(1);

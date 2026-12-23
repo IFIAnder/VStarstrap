@@ -1252,7 +1252,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const snapshot = profile.snapshot || {};
     const flagCount = snapshot.fastFlags && typeof snapshot.fastFlags === 'object' ? Object.keys(snapshot.fastFlags).length : 0;
     const scheme = snapshot.theme?.scheme === 'light' ? '浅色' : '深色';
-    const fps = snapshot.engine?.fps ? `${snapshot.engine.fps} FPS` : '默认帧率';
+    const fps = snapshot.engine?.fps === FPS_UNLIMITED ? '无限制' : snapshot.engine?.fps ? `${snapshot.engine.fps} FPS` : '默认帧率';
     return `${scheme} · ${fps} · ${flagCount} 项 FastFlags`;
   }
 
@@ -2922,9 +2922,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   function updateKPIs() {
-    document.getElementById('kpiFps').textContent = state.engine.fps === 0 ? '默认' : String(state.engine.fps);
+    document.getElementById('kpiFps').textContent = state.engine.fps === FPS_UNLIMITED ? '无限制' : state.engine.fps === 0 ? '默认' : String(state.engine.fps);
     document.getElementById('kpiRenderer').textContent = state.engine.renderer === 'Automatic' ? '自动渲染' : state.engine.renderer;
-    document.getElementById('heroSubLine').textContent = `${state.deployment.channel} 渠道 · ${state.engine.fps === 0 ? '默认帧率' : state.engine.fps + ' FPS'} · ${state.engine.renderer === 'Automatic' ? '自动渲染' : state.engine.renderer}`;
+    document.getElementById('heroSubLine').textContent = `${state.deployment.channel} 渠道 · ${state.engine.fps === FPS_UNLIMITED ? '无限制' : state.engine.fps === 0 ? '默认帧率' : state.engine.fps + ' FPS'} · ${state.engine.renderer === 'Automatic' ? '自动渲染' : state.engine.renderer}`;
     document.getElementById('kpiFlags').textContent = String(state.fastFlags.length);
     document.getElementById('badgeFlags').textContent = String(state.fastFlags.length);
 
@@ -3368,7 +3368,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const min = Number(perf.minFps) || 0;
     const low = Number(perf.lowFps) || 0;
     const ping = Number(perf.avgPing) || 0;
-    const cap = Number(state.engine?.fps) || 0;
+    const cap = Number(state.engine?.fps) === FPS_UNLIMITED ? 0 : Number(state.engine?.fps) || 0;
     const notes = [];
     if (avg > 0) {
       if (cap > 0 && avg < cap * 0.8) {
@@ -3497,6 +3497,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
           : [];
         const extra = scenes.filter(scene => !scene.main);
         const key = String(item.id || '');
+        // Statistics are keyed by universe ("u123"); the avatar needs the main
+        // scene's place ID, the same way session rows use their place ID.
+        const place = String((scenes.find(scene => scene.main) || scenes[0])?.place || '');
         const open = historyExpanded.has(key);
         const sceneRows = scenes.map(scene => `
       <div class="history-scene-row">
@@ -3513,7 +3516,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         return `
       <div class="m3e-list-item">
         <div class="game-history-main">
-          <div class="game-avatar" aria-hidden="true" data-place="${escapeHTML(item.id || '')}"><span class="ico">${svgIcon('gamepad')}</span></div>
+          <div class="game-avatar" aria-hidden="true" data-place="${escapeHTML(place)}"><span class="ico">${svgIcon('gamepad')}</span></div>
           <div class="item-copy">
             <div class="item-title">${escapeHTML(item.title || '未知游戏')}</div>
             <div class="item-desc">${count} 次会话 · 主场景 ${escapeHTML(formatHistoryDuration(main, true))} · 最近 ${escapeHTML(formatHistoryDate(item.lastPlayed))}</div>
@@ -3730,13 +3733,16 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     });
   }
 
+  const FPS_UNLIMITED = 9999;
   function syncFpsSlider(fps) {
+    const unlimited = Number(fps) === FPS_UNLIMITED;
     const thumb = document.getElementById('fpsSliderThumb');
     if (thumb) {
-      thumb.value = fps;
-      thumb.setAttribute('value', String(fps));
+      const shown = unlimited ? 360 : fps;
+      thumb.value = shown;
+      thumb.setAttribute('value', String(shown));
     }
-    document.getElementById('fpsValueReadout').textContent = fps === 0 ? '默认' : `${fps} FPS`;
+    document.getElementById('fpsValueReadout').textContent = unlimited ? '无限制' : fps === 0 ? '默认' : `${fps} FPS`;
     selectSegment('fpsPresetChips', segment => Number(segment.dataset.fps) === Number(fps));
   }
 

@@ -406,4 +406,8 @@ export const en = {
   "Roblox 客户端内置音效（{0}/sounds）": "Roblox client built-in sounds ({0}/sounds)","Roblox 临时缓存（{0}）": "Roblox temp cache ({0})","VStarstrap 退出时未能更新：{0}": "VStarstrap failed to update on exit: {0}","VStarstrap: {0}，本次使用默认位置": "VStarstrap: {0}; using the default location this time",
   "WGC 或硬件编码不可用（NVENC / AMF / QSV）。请检查 FFmpeg 与显卡驱动。{0}": "WGC or hardware encoding (NVENC / AMF / QSV) is unavailable. Check FFmpeg and your GPU driver. {0}","语言": "Language","界面语言": "Interface language","切换后立即生效，所有窗口同步更新。": "Takes effect immediately and updates every window.",
   "简体中文": "简体中文","繁體中文": "繁體中文",
+"无限制": "Unlimited",
+"启动 Player 时写入 Roblox 共享用户设置；设为 0 恢复原始帧率上限，「无限制」会写入 9999 以移除限制。": "Writes Roblox shared user settings when launching Player; set to 0 to restore the original FPS cap, or choose \"Unlimited\" to write 9999 and remove the cap.",
+"点击「下载最新版」将下载并运行最新版本安装程序；继续安装则安装当前安装包。": "Click \"Download latest\" to download and run the latest installer; continuing installs the current package.",
+"点击「下载最新版」可下载并运行最新版本的安装程序。": "Click \"Download latest\" to download and run the latest installer.",
 };

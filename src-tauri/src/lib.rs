@@ -1462,6 +1462,46 @@ fn install_panic_dialog() {
     }));
 }
 
+/// Keeps a single VStarstrap instance per session. A second launch brings the
+/// running instance's main window to the front instead of opening another one.
+#[cfg(windows)]
+fn single_instance() -> bool {
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextW, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+    };
+    let name: Vec<u16> = "Local\\VStarstrap.Launcher\0".encode_utf16().collect();
+    unsafe {
+        let mutex = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+        if mutex.is_null() || GetLastError() != ERROR_ALREADY_EXISTS {
+            // The handle is intentionally kept open for the process lifetime.
+            return true;
+        }
+        struct Search {
+            window: Option<HWND>,
+        }
+        unsafe extern "system" fn find(hwnd: HWND, data: isize) -> i32 {
+            let search = &mut *(data as *mut Search);
+            let mut title = [0u16; 64];
+            let len = GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32);
+            if len > 0 && String::from_utf16_lossy(&title[..len as usize]) == "VStarstrap." {
+                search.window = Some(hwnd);
+                return 0;
+            }
+            1
+        }
+        let mut search = Search { window: None };
+        EnumWindows(Some(find), &mut search as *mut Search as isize);
+        if let Some(window) = search.window {
+            ShowWindow(window, SW_RESTORE);
+            ShowWindow(window, SW_SHOW);
+            SetForegroundWindow(window);
+        }
+    }
+    false
+}
+
 pub fn run() {
     #[cfg(windows)]
     install_panic_dialog();
@@ -1480,6 +1520,10 @@ pub fn run() {
         Some("--vstarstrap-setup") => return installer::run(context, false),
         Some("--vstarstrap-uninstall") => return installer::run(context, true),
         _ => {}
+    }
+    #[cfg(windows)]
+    if !single_instance() {
+        return;
     }
     let handlers: Box<tauri::ipc::InvokeHandler<tauri::Wry>> = Box::new(
         tauri::generate_handler![
@@ -1738,6 +1782,22 @@ fn launch_argument(mode:&str, place:Option<&str>)->Result<Option<String>,String>
     }
 }
 
+/// Builds the Player join URI. Roblox rejects a link that carries both a game
+/// instance and a private server access code ("Ambiguous key combination in
+/// JSON for NotificationType::LAUNCH_GAME"), so the access code replaces the
+/// job id whenever it is known.
+fn join_uri(place:&str, job:Option<&str>, access_code:Option<&str>)->String{
+    let mut uri=format!("roblox://experiences/start?placeId={place}");
+    if let Some(code)=access_code {
+        uri.push_str("&accessCode=");
+        uri.push_str(code);
+    } else if let Some(job)=job {
+        uri.push_str("&gameInstanceId=");
+        uri.push_str(job);
+    }
+    uri
+}
+
 fn launch_worker(app:&AppHandle,request:LaunchRequest)->Result<LaunchResult,String>{
     let state=app.state::<RuntimeState>();
     let _files=lock(&state.files);
@@ -1762,16 +1822,10 @@ fn launch_worker(app:&AppHandle,request:LaunchRequest)->Result<LaunchResult,Stri
         None=>{
             let mut arg=launch_argument(&request.mode,request.game_id.as_deref())?;
             if let (Some(uri),Some(job),Some(place))=(arg.as_mut(),request.job_id.as_deref().filter(|job| account::valid_job_id(job)),request.game_id.as_deref()) {
-                uri.push_str("&gameInstanceId=");
-                uri.push_str(job);
-                // Private server instances reject a bare place + instance link;
-                // Roblox also needs the server's access code.
                 let place_id=place.parse::<u64>().ok();
-                if let Some(code)=request.access_code.clone().or_else(|| place_id.and_then(|place| activity::private_join_access_code(place,job))) {
-                    uri.push_str("&accessCode=");
-                    uri.push_str(&code);
-                    if let Some(place)=place_id { activity::remember_private_join(place,job,&code); }
-                }
+                let code=request.access_code.clone().or_else(|| place_id.and_then(|place| activity::private_join_access_code(place,job)));
+                if let (Some(place),Some(code))=(place_id,code.as_deref()) { activity::remember_private_join(place,job,code); }
+                *uri=join_uri(place,Some(job),code.as_deref());
             }
             arg
         }
@@ -2037,7 +2091,7 @@ fn normalize_config(mut cfg:Value)->Result<Value,String>{
         if !cfg[field].as_array().is_some_and(|a|a.iter().all(Value::is_object)) {return Err(format!("配置项 {field} 格式错误"));}
     }
     if !cfg["friendsPinned"].as_array().is_some_and(|a|a.iter().all(Value::is_u64)) {return Err("配置项 friendsPinned 格式错误".into());}
-    if !cfg["engine"]["fps"].as_u64().is_some_and(|fps|fps<=360){return Err("帧率必须在 0–360 内".into());}
+    if !cfg["engine"]["fps"].as_u64().is_some_and(|fps|fps<=360 || fps==resources::FPS_UNLIMITED){return Err("帧率必须在 0–360 内".into());}
     let theme=&cfg["theme"];
     if !theme["color"].as_str().and_then(|s|s.strip_prefix('#')).is_some_and(|s|s.len()==6 && s.bytes().all(|b|b.is_ascii_hexdigit()))
         || !matches!(theme["scheme"].as_str(),Some("dark"|"light"))
@@ -2462,5 +2516,34 @@ fn validate_flags_for_mode(mode: &str, flags: &Value, allowed_flags: &[String]) 
 
 fn object_len(value: &Value) -> usize {
     value.as_object().map(Map::len).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::join_uri;
+
+    #[test]
+    fn private_server_links_never_mix_instance_and_access_code() {
+        let link = join_uri(
+            "113024561482870",
+            Some("8ef08afc-7d9a-4f97-af0b-28b088eba29c"),
+            Some("abcd-1234"),
+        );
+        assert_eq!(link, "roblox://experiences/start?placeId=113024561482870&accessCode=abcd-1234");
+        assert!(!link.contains("gameInstanceId"));
+    }
+
+    #[test]
+    fn public_joins_keep_the_job_id() {
+        let job = "8ef08afc-7d9a-4f97-af0b-28b088eba29c";
+        assert_eq!(
+            join_uri("94895358436991", Some(job), None),
+            format!("roblox://experiences/start?placeId=94895358436991&gameInstanceId={job}")
+        );
+        assert_eq!(
+            join_uri("94895358436991", None, None),
+            "roblox://experiences/start?placeId=94895358436991"
+        );
+    }
 }
 

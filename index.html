@@ -797,7 +797,7 @@
                   <div class="fps-header">
                     <div class="item-copy">
                       <div class="item-title">目标帧率</div>
-                      <div class="item-desc">启动 Player 时写入 Roblox 共享用户设置，设为 0 则恢复原始帧率上限。</div>
+                      <div class="item-desc">启动 Player 时写入 Roblox 共享用户设置；设为 0 恢复原始帧率上限，「无限制」会写入 9999 以移除限制。</div>
                     </div>
                     <div class="fps-badge" id="fpsValueReadout">默认</div>
                   </div>
@@ -811,6 +811,7 @@
                     <m3e-button-segment value="144" data-fps="144">144</m3e-button-segment>
                     <m3e-button-segment value="240" data-fps="240">240</m3e-button-segment>
                     <m3e-button-segment value="360" data-fps="360">360</m3e-button-segment>
+                    <m3e-button-segment value="9999" data-fps="9999">无限制</m3e-button-segment>
                   </m3e-segmented-button>
                 </div>
               </div>

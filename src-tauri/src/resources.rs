@@ -2,8 +2,10 @@ use super::*;
 use std::collections::BTreeMap;
 
 // Do not roll back unrelated preferences the player saved since the last launch.
+/// Value written for the "unlimited" frame cap option.
+pub(crate) const FPS_UNLIMITED: u64 = 9999;
 pub fn fps(settings:&Path, original:&Path, requested:u64)->Result<(),String>{
-    if requested>360 {return Err("帧率超出范围".into());}
+    if requested>360 && requested!=FPS_UNLIMITED {return Err("帧率超出范围".into());}
     if requested==0 && !original.exists() {return Ok(());}
     guard_path(settings)?;
     guard_path(original)?;

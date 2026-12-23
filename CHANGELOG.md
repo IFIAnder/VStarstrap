@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.8-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.7-alpha...v0.5.8-alpha) (2026-12-24)
+
+
+### 新功能
+
+* **engine:** 帧率上限新增「无限制」档位（写入 9999），读数、首页概览与性能建议同步识别
+
+
+### 修复
+
+* **launch:** 修复在好友列表加入好友的私人服务器后 Roblox 停在主页不加入：启动链接同时携带 `gameInstanceId` 与 `accessCode` 时客户端会报「Ambiguous key combination in JSON」并放弃加入，现在私人服务器只发送 `placeId` + `accessCode`
+* **app:** 同一会话只允许运行一个 VStarstrap 实例，再次启动会把已有主窗口（包括最小化到托盘时）带到前台
+* **history:** 修复「游戏统计」中游戏图标无法加载：统计项改用主场景的 Place ID 请求图标
+* **installer:** 安装旧版安装包时不再强制下载并升级到最新版，改为在更新横幅中由用户选择「下载最新版」
+* **account:** 网络无法连接 Roblox 或返回 403 时不再清除已保存的账号，只有确认登录失效（401）才会登出；离线时仍显示为已登录
+
+
 ## [0.5.7-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.6-alpha...v0.5.7-alpha) (2026-12-22)
 
 

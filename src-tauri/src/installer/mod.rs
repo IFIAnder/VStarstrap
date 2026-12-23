@@ -314,26 +314,6 @@ pub(super) fn run(mut context: tauri::Context<tauri::Wry>, uninstall_only: bool)
                     }
                     std::thread::sleep(std::time::Duration::from_millis(150));
                 }
-            } else if !uninstall_only {
-                if let Ok(info) = crate::app_update::check_latest(&setup.version) {
-                    if let Ok(exe) = info.download(&setup.paths.data, |_| Ok(())) {
-                        let mut cmd = exe.command()?;
-                        cmd.arg("/S");
-                        if has("--no-shortcuts") {
-                            cmd.arg("/NS");
-                        }
-                        if has("--run") {
-                            cmd.arg("/R");
-                        }
-                        if let Some(path) = args.first().filter(|p| !p.is_empty()) {
-                            cmd.arg(format!("/D={}", path.to_string_lossy()));
-                        }
-                        let status = cmd
-                            .status()
-                            .map_err(|e| format!("无法运行新版安装程序：{e}"))?;
-                        std::process::exit(status.code().unwrap_or(1));
-                    }
-                }
             }
             let request = if uninstall_only {
                 Request::Uninstall {

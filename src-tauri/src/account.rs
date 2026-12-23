@@ -487,7 +487,9 @@ fn authenticated(client: &Client, account: &StoredAccount) -> Result<Option<Valu
     if status == 200 {
         return Ok(response.json::<Value>().ok());
     }
-    if matches!(status, 401 | 403) {
+    // Only a 401 proves the session is invalid. A 403 can come from a blocked
+    // region or a middlebox and must not sign the saved account out.
+    if status == 401 {
         return Ok(None);
     }
     Err(format!("Roblox 返回 HTTP {status}"))
@@ -533,15 +535,32 @@ pub(crate) fn status(app: &AppHandle) -> Result<AccountStatus, String> {
         return Ok(AccountStatus { logged_in: false, profile: None, accounts: account_list(app) });
     };
     let client = client()?;
-    match authenticated(&client, &account)? {
-        Some(_user) => {
+    match authenticated(&client, &account) {
+        Ok(Some(_user)) => {
             let profile = profile_for(&client, &account);
             remember_avatar(app, &profile);
             Ok(AccountStatus { logged_in: true, profile: Some(profile), accounts: account_list(app) })
         }
-        None => {
+        Ok(None) => {
             let _ = forget_account(app);
             Ok(AccountStatus { logged_in: false, profile: None, accounts: account_list(app) })
+        }
+        Err(_) => {
+            // Roblox unreachable (offline, blocked or a transient error): keep
+            // the saved account signed in with the locally stored profile.
+            let avatar_url = load_store(app)
+                .accounts
+                .iter()
+                .find(|item| item.user_id == account.user_id)
+                .map(|item| item.avatar_url.clone())
+                .unwrap_or_default();
+            let profile = AccountProfile {
+                user_id: account.user_id,
+                name: account.name.clone(),
+                display_name: account.display_name.clone(),
+                avatar_url,
+            };
+            Ok(AccountStatus { logged_in: true, profile: Some(profile), accounts: account_list(app) })
         }
     }
 }
@@ -980,7 +999,7 @@ fn friend_ids_paged(client: &Client, cookie: &str, user_id: u64) -> Result<Vec<u
         }
         let response = client.get(&url).header(COOKIE, cookie).send().map_err(network_error)?;
         let status = response.status().as_u16();
-        if matches!(status, 401 | 403) {
+        if status == 401 {
             return Err("登录已失效，请重新登录 Roblox 账号".into());
         }
         if status != 200 {
@@ -1009,7 +1028,7 @@ fn friend_ids_legacy(client: &Client, cookie: &str, user_id: u64) -> Result<Vec<
         .send()
         .map_err(network_error)?;
     let status = response.status().as_u16();
-    if matches!(status, 401 | 403) {
+    if status == 401 {
         return Err("登录已失效，请重新登录 Roblox 账号".into());
     }
     if status != 200 {
