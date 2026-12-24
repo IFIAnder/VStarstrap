@@ -1,6 +1,6 @@
 {
   "name": "vstarstrap",
-  "version": "0.5.9-alpha",
+  "version": "0.5.1-alpha",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-only",

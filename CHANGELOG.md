@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.1-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.0-alpha...v0.5.1-alpha) (2026-12-24)
+
+
+### 新功能
+
+* danmaku overlay, launcher account for RB-Linker, real-time friends, performance alerts and stacked notifications for 0.5.5-alpha ([c356b96](https://github.com/IFIAnder/VStarstrap/commit/c356b965e586b1c3b811451b4aabd06183cad02a))
+* Simplified Chinese, Traditional Chinese and English interface languages for 0.5.7-alpha ([07e546f](https://github.com/IFIAnder/VStarstrap/commit/07e546f5ffc5a4446f481ccf998ae71e47be1b57))
+
+
+### 问题修复
+
+* private-server friend joins, private server detection and D3D11 FPS sampling for 0.5.6-alpha ([db56b96](https://github.com/IFIAnder/VStarstrap/commit/db56b9619ab092a06abb69af2d13b1bcaec6993e))
+* private-server joins, single instance, stat icons, optional upgrades, unlimited FPS and offline sign-in for 0.5.8-alpha ([33a279d](https://github.com/IFIAnder/VStarstrap/commit/33a279da4362f06f2da86e1b9c52841c49e07e39))
+* restore window close after tray shortcut, move session overlay switches into the in-game overlay for 0.5.9-alpha ([7946d0e](https://github.com/IFIAnder/VStarstrap/commit/7946d0e5d2f20a106a8ed5eb0f77c3f56cee6193))
+* show the interface language setting full width instead of a stretched grid cell ([f5a0737](https://github.com/IFIAnder/VStarstrap/commit/f5a0737136e7606b25733712393864c25c076dc3))
+
 ## [0.5.9-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.8-alpha...v0.5.9-alpha) (2026-12-24)
 
 
