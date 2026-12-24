@@ -101,7 +101,7 @@ function renderCapture(status = {}) {
   if (visible && message && message !== lastCaptureMessage) feedback(message, !message.startsWith('已保存') && !message.startsWith('正在'));
   if (visible) lastCaptureMessage = message;
 }
-function render({ theme, prefs, layout, room: current, rpc, rpcAvailable, tracking, capture }) {
+function render({ theme, prefs, layout, room: current, rpc, rpcAvailable, tracking, capture, temp }) {
   layoutEditor.update(layout);
   autoReplay = prefs?.autoReplay !== false;
   void applyOverlayTheme(theme);
@@ -144,6 +144,8 @@ function render({ theme, prefs, layout, room: current, rpc, rpcAvailable, tracki
   $('rpc').checked = Boolean(rpc);
   $('rpc').toggleAttribute('disabled', !tracking || !rpcAvailable);
   $('rpcHint').textContent = !tracking ? '请先开启活动追踪' : !rpcAvailable ? '请在集成中填写 Application ID' : rpc ? '正在共享游戏状态' : '未共享游戏状态';
+  $('tempOverlay').checked = Boolean(temp?.overlay);
+  $('tempHud').checked = Boolean(temp?.hud);
   if (prefs) {
     $('saveChord').textContent = prefs.saveShortcut.replaceAll('+', '\u2009+\u2009');
   }
@@ -226,6 +228,11 @@ $('screenshot').addEventListener('click', async () => {
   finally { $('screenshot').disabled = false; }
 });
 $('rpc').addEventListener('change', () => { $('rpc').checked = !$('rpc').checked; void action('rpc'); });
+for (const [id, key] of [['tempOverlay', 'overlay'], ['tempHud', 'hud']]) {
+  $(id).addEventListener('change', () => {
+    void invoke('overlay_temp', { [key]: $(id).checked }).catch(fail);
+  });
+}
 $('mute').addEventListener('click', () => audio({ muted: !mixer.muted }));
 $('volume').addEventListener('input', () => {
   const volume = Math.round(Number($('volumeThumb').value));

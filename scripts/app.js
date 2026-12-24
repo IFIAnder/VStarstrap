@@ -87,8 +87,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     contrast: 'standard',
     language: 'zh-CN',
     overlay: overlayDefaults,
-    overlayTempDisabled: false,
-    hudTempDisabled: false,
     integrations: {
       activityTracking: false,
       serverLocation: false,
@@ -607,10 +605,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     };
     next.images = clone(DEFAULT_STATE.images);
     next.toolsView = 'home';
-    // Temporary overlay disables only last for the current run: never restore
-    // them from saved config, and never export them in getConfig().
-    next.overlayTempDisabled = false;
-    next.hudTempDisabled = false;
     next.language = ['zh-CN', 'zh-TW', 'en'].includes(config?.language) ? config.language : 'zh-CN';
     next.launcherAutoUpdate = config?.launcherAutoUpdate !== false;
     next.theme = { ...next.theme, followSystem: config?.theme?.followSystem === true };

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.9-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.8-alpha...v0.5.9-alpha) (2026-12-24)
+
+
+### 修复
+
+* **app:** 修复最小化到托盘后，再次从桌面快捷方式打开窗口时点击右上角关闭按钮没有反应的问题：再次启动改为通过单实例事件通知已有实例显示主窗口，不再用原生 `ShowWindow` 绕过窗口状态
+* **overlay:** 「本次运行临时停用叠加层」与「本次运行临时停用状态胶囊」从「集成」设置移到游戏内叠加层菜单，由叠加层窗口直接切换并立即生效，不写入配置
+
+
 ## [0.5.8-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.7-alpha...v0.5.8-alpha) (2026-12-24)
 
 

@@ -223,11 +223,13 @@ impl Hud {
         let state = app.state::<Overlay>();
         let status = state.capture.status_for(Some(p));
         let settings = lock(&state.settings).clone();
-        if !settings.prefs.enabled || !p.valid() {
+        let mut prefs = settings.prefs.clone();
+        state.mask_temporary(&mut prefs);
+        if !prefs.enabled || !p.valid() {
             return self.dismiss();
         }
         let colors = Palette::from_theme(&settings.theme);
-        let performance = settings.prefs.hud && settings.prefs.hud_performance;
+        let performance = prefs.hud && prefs.hud_performance;
         let fps = if performance {
             self.frames.sample(p)
         } else {
@@ -240,7 +242,7 @@ impl Hud {
                 &status,
                 room.as_ref()
                     .filter(|r| settings.tracking && r.pid == p.pid),
-                &settings.prefs,
+                &prefs,
                 Local::now(),
                 fps,
             )
@@ -261,8 +263,8 @@ impl Hud {
             return self.hide();
         }
         let pill = Pill {
-            opacity: settings.prefs.hud_opacity,
-            compact: settings.prefs.hud_compact,
+            opacity: prefs.hud_opacity,
+            compact: prefs.hud_compact,
             items: parts,
             colors,
             dpi,

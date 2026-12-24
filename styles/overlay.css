@@ -52,7 +52,7 @@ html.native-sheet, .native-sheet body, .native-sheet body > m3e-theme { backgrou
   #details .ico { transition: transform 180ms var(--m3e-spring-effects); }
 }
 #drawer :where(h1, h2, h3, p, dl, dd) { margin: 0; }
-#drawer :where(header, .room-head, .level, .rpc-row, .volume-row, .section-head) {
+#drawer :where(header, .room-head, .level, .rpc-row, .session-row, .volume-row, .section-head) {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -147,6 +147,9 @@ html.native-sheet, .native-sheet body, .native-sheet body > m3e-theme { backgrou
 .rpc-row { border-radius: var(--shape-xs) var(--shape-xs) var(--shape-lg-inc) var(--shape-lg-inc); margin-top: 3px; padding: 10px 14px; }
 .rpc-row > .ico { color: var(--sys-on-surface-variant); }
 .rpc-row > div { margin-inline-end: auto; }
+.session-row { background-color: var(--sys-surface-container); border-radius: var(--shape-xs) var(--shape-xs) var(--shape-lg-inc) var(--shape-lg-inc); margin-top: 3px; padding: 10px 14px; }
+.session-row > div { margin-inline-end: auto; }
+.session-row p { margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--sys-on-surface-variant); }
 #drawer footer { padding: 6px var(--gutter) 12px; text-align: center; overflow-wrap: anywhere; }
 #feedback { display: block; padding: 6px 12px; border-radius: var(--shape-lg-inc); }
 #feedback[data-notice] { background: var(--sys-inverse-surface); color: var(--sys-inverse-on-surface); }

@@ -1462,44 +1462,65 @@ fn install_panic_dialog() {
     }));
 }
 
-/// Keeps a single VStarstrap instance per session. A second launch brings the
-/// running instance's main window to the front instead of opening another one.
+/// Keeps a single VStarstrap instance per session. A second launch asks the
+/// running instance to bring its main window to the front, then exits.
 #[cfg(windows)]
-fn single_instance() -> bool {
-    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND};
-    use windows_sys::Win32::System::Threading::CreateMutexW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowTextW, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+mod single_instance {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, WAIT_OBJECT_0,
     };
-    let name: Vec<u16> = "Local\\VStarstrap.Launcher\0".encode_utf16().collect();
-    unsafe {
-        let mutex = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
-        if mutex.is_null() || GetLastError() != ERROR_ALREADY_EXISTS {
-            // The handle is intentionally kept open for the process lifetime.
-            return true;
-        }
-        struct Search {
-            window: Option<HWND>,
-        }
-        unsafe extern "system" fn find(hwnd: HWND, data: isize) -> i32 {
-            let search = &mut *(data as *mut Search);
-            let mut title = [0u16; 64];
-            let len = GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32);
-            if len > 0 && String::from_utf16_lossy(&title[..len as usize]) == "VStarstrap." {
-                search.window = Some(hwnd);
-                return 0;
+    use windows_sys::Win32::System::Threading::{
+        CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject, INFINITE,
+    };
+
+    static SHOW_EVENT: OnceLock<isize> = OnceLock::new();
+
+    /// Returns true when this process is the first instance. A later instance
+    /// signals the show event and returns false.
+    pub(super) fn claim() -> bool {
+        let event_name: Vec<u16> = "Local\\VStarstrap.ShowMain\0".encode_utf16().collect();
+        let mutex_name: Vec<u16> = "Local\\VStarstrap.Launcher\0".encode_utf16().collect();
+        unsafe {
+            let event = CreateEventW(std::ptr::null(), 0, 0, event_name.as_ptr());
+            let mutex = CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr());
+            let already_running = !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS;
+            if !already_running {
+                // Keep the mutex handle open for the process lifetime.
+                if !event.is_null() {
+                    let _ = SHOW_EVENT.set(event as isize);
+                }
+                return true;
             }
-            1
-        }
-        let mut search = Search { window: None };
-        EnumWindows(Some(find), &mut search as *mut Search as isize);
-        if let Some(window) = search.window {
-            ShowWindow(window, SW_RESTORE);
-            ShowWindow(window, SW_SHOW);
-            SetForegroundWindow(window);
+            // Signal the running instance. It shows the window through Tauri so
+            // the window's visibility state stays in sync; a raw ShowWindow from
+            // this process would leave Tauri thinking the window is still
+            // hidden, and closing it to the tray would stop working.
+            if !event.is_null() {
+                SetEvent(event);
+                CloseHandle(event);
+            }
+            if !mutex.is_null() {
+                CloseHandle(mutex);
+            }
+            false
         }
     }
-    false
+
+    /// Waits for later launches and brings the main window forward.
+    pub(super) fn watch(app: tauri::AppHandle) {
+        let Some(event) = SHOW_EVENT.get().copied() else {
+            return;
+        };
+        std::thread::spawn(move || unsafe {
+            let event = event as HANDLE;
+            loop {
+                if WaitForSingleObject(event, INFINITE) == WAIT_OBJECT_0 {
+                    crate::tray::show_main(&app);
+                }
+            }
+        });
+    }
 }
 
 pub fn run() {
@@ -1522,7 +1543,7 @@ pub fn run() {
         _ => {}
     }
     #[cfg(windows)]
-    if !single_instance() {
+    if !single_instance::claim() {
         return;
     }
     let handlers: Box<tauri::ipc::InvokeHandler<tauri::Wry>> = Box::new(
@@ -1545,6 +1566,7 @@ pub fn run() {
             overlay::layout::save_overlay_layout,
             overlay::overlay_audio,
             overlay::overlay_action,
+            overlay::overlay_temp,
             game_fonts::import_game_font,
             game_fonts::read_game_font,
             launch_window::set_launch_region,
@@ -1612,6 +1634,8 @@ pub fn run() {
         .manage(linker::Linker::default())
         .setup(|app| {
             i18n::load(app.handle());
+            #[cfg(windows)]
+            single_instance::watch(app.handle().clone());
             overlay::setup(app)?;
             let handle=app.handle().clone();
             thread::spawn(move ||watch_clients(handle));
@@ -1642,7 +1666,7 @@ pub fn run() {
         .invoke_handler(move |invoke| {
             let allowed = match invoke.message.webview_ref().label() {
                 "main" => !matches!(invoke.message.command(), "island_signal" | "save_overlay_layout" | "overlay_room_icon"),
-                "overlay" => matches!(invoke.message.command(), "overlay_snapshot" | "overlay_room_icon" | "overlay_audio" | "overlay_action" | "save_overlay_layout"),
+                "overlay" => matches!(invoke.message.command(), "overlay_snapshot" | "overlay_room_icon" | "overlay_audio" | "overlay_action" | "overlay_temp" | "save_overlay_layout"),
                 "island" => invoke.message.command() == "island_signal",
                 "danmaku" => invoke.message.command() == "danmaku_signal",
                 "danmaku-input" => matches!(invoke.message.command(), "danmaku_signal" | "danmaku_send" | "danmaku_input_close"),

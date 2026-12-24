@@ -13,7 +13,7 @@ export const en = {
   "保存当前为档案": "Save current as profile","保存回放": "Save replay","保存回放快捷键": "Save replay shortcut","保存联动配置": "Save integration configuration",
   "保存配置": "Save configuration","保存设置，正常关闭 Player 后重新加入同一公开服务器。": "Save settings, then close Player normally and rejoin the same public server.","保存外观、引擎、FastFlags、集成与录制设置": "Save appearance, engine, FastFlags, integrations, and recording settings","保存位置": "Save location",
   "保留配置文件": "Keep configuration file","背景不透明度": "Background opacity","背景模糊": "Background blur","背景图片": "Background image",
-  "本次游戏停止录制和回放": "Stop recording and replay for this session","本次运行临时停用叠加层": "Temporarily disable overlay for this run","本次运行临时停用状态胶囊": "Temporarily disable status pill for this run","本地时间": "Local time",
+  "本次游戏停止录制和回放": "Stop recording and replay for this session","本次运行": "This session","本次运行临时停用叠加层": "Temporarily disable overlay for this run","本次运行临时停用状态胶囊": "Temporarily disable status pill for this run","本地时间": "Local time",
   "本地字体": "Local font","本机 .exe 绝对路径": "Absolute path to local .exe","本项目源代码、问题反馈与版本发布。": "Source code, issue tracker, and releases for this project.","哔哩哔哩登录二维码": "Bilibili login QR code",
   "编辑 FastFlags JSON": "Edit FastFlags JSON","标准": "Standard","不分组": "Ungrouped","不知道怎么调？点一个方案即可自动配好": "Not sure what to tune? Pick a preset and it will be configured automatically",
   "步骤": "Steps","部署分支": "Deploy branch","菜单快捷键": "Menu shortcut","查看个人资料": "View profile",

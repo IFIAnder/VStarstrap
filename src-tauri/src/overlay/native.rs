@@ -204,6 +204,7 @@ pub(super) fn menu_target(menu: &WebviewWindow) -> Result<Player, String> {
     let state = menu.state::<Overlay>();
     if menu.label() != "overlay"
         || !state.ready.load(Ordering::Acquire)
+        || state.temporary_overlay()
         || !lock(&state.settings).prefs.enabled
         || menu.hwnd().map_err(|e| e.to_string())?.0 != unsafe { GetForegroundWindow() }
     {
@@ -609,6 +610,8 @@ pub(super) fn start(app: AppHandle) {
                 prefs.enabled = false;
                 prefs.hud = false;
             }
+            // Session-only switches from the in-game menu.
+            state.mask_temporary(&mut prefs);
             // At EVENT_SYSTEM_FOREGROUND delivery GetForegroundWindow can still
             // report the previous owner. Use the ordered event, and recheck
             // the live owner for every WM_HOTKEY and every IPC command.
@@ -817,7 +820,7 @@ pub(super) fn start(app: AppHandle) {
 
 pub(super) fn monitor_allowed(app: &AppHandle, player: Player) -> bool {
     let state = app.state::<Overlay>();
-    let prefs = lock(&state.settings).prefs.clone();
+    let prefs = state.effective_preferences();
     prefs.enabled && prefs.monitor_fallback && player.fullscreen() && player.foreground(app)
 }
 

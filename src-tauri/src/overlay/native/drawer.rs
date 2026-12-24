@@ -81,6 +81,7 @@ fn present(menu: WebviewWindow, player: Player, anchor: layout::Position) -> tau
         let hwnd = handle.0;
         let state = app.state::<Overlay>();
         if !state.ready.load(Ordering::Acquire)
+            || state.temporary_overlay()
             || !lock(&state.settings).prefs.enabled
             || !player.valid()
             || GetForegroundWindow() != player.window()

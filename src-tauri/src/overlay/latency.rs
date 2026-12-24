@@ -79,12 +79,14 @@ impl ServerPing {
 
     fn enabled(app: &AppHandle, pid: Option<u32>) -> bool {
         let state = app.state::<Overlay>();
-        let settings = lock(&state.settings);
-        let prefs = &settings.prefs;
-        if !settings.tracking || !prefs.enabled || !prefs.hud || !prefs.hud_performance {
+        let (tracking, mut prefs) = {
+            let settings = lock(&state.settings);
+            (settings.tracking, settings.prefs.clone())
+        };
+        state.mask_temporary(&mut prefs);
+        if !tracking || !prefs.enabled || !prefs.hud || !prefs.hud_performance {
             return false;
         }
-        drop(settings);
         let Some(player) = *lock(&state.target) else {
             return false;
         };

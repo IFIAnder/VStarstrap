@@ -248,7 +248,35 @@ pub(crate) struct Overlay {
     safe: AtomicBool,
     /// RB-Linker is running and can deliver live danmaku.
     linker_active: AtomicBool,
+    /// Session-only switches from the in-game menu: temporarily disable the
+    /// overlay or the status pill without touching the saved configuration.
+    temp_overlay: AtomicBool,
+    temp_hud: AtomicBool,
     active_key: Mutex<Option<String>>,
+}
+
+impl Overlay {
+    /// Applies the session-only temporary switches to a set of preferences.
+    pub(crate) fn mask_temporary(&self, prefs: &mut Preferences) {
+        if self.temp_overlay.load(Ordering::Acquire) {
+            prefs.enabled = false;
+        }
+        if self.temp_hud.load(Ordering::Acquire) {
+            prefs.hud = false;
+        }
+    }
+
+    /// The preferences in effect, including the temporary switches.
+    pub(crate) fn effective_preferences(&self) -> Preferences {
+        let mut prefs = lock(&self.settings).prefs.clone();
+        self.mask_temporary(&mut prefs);
+        prefs
+    }
+
+    /// Whether the overlay is temporarily disabled for this run.
+    pub(crate) fn temporary_overlay(&self) -> bool {
+        self.temp_overlay.load(Ordering::Acquire)
+    }
 }
 
 /// Safe launch: hides the overlay and the status pill for this run without
@@ -504,7 +532,11 @@ pub(crate) fn overlay_snapshot(window: WebviewWindow) -> Result<Value, String> {
     let mut data = json!({
         "prefs":settings.prefs, "theme":settings.theme, "tracking":settings.tracking,
         "layout": *lock(&state.layout),
-        "rpc":settings.rpc, "rpcAvailable":settings.rpc_available
+        "rpc":settings.rpc, "rpcAvailable":settings.rpc_available,
+        "temp": {
+            "overlay": state.temp_overlay.load(Ordering::Acquire),
+            "hud": state.temp_hud.load(Ordering::Acquire),
+        }
     });
     #[cfg(windows)]
     {
@@ -569,6 +601,36 @@ pub(crate) async fn overlay_room_icon(window: WebviewWindow) -> Option<String> {
         }
     }
     None
+}
+
+/// Session-only switches from the in-game menu. The saved configuration is not
+/// touched; both switches return to off when VStarstrap starts again.
+#[tauri::command]
+pub(crate) fn overlay_temp(
+    window: WebviewWindow,
+    overlay: Option<bool>,
+    hud: Option<bool>,
+) -> Result<(), String> {
+    if window.label() != "overlay" && window.label() != "main" {
+        return Err("仅叠加层可以更改此设置".into());
+    }
+    let app = window.app_handle();
+    let state = app.state::<Overlay>();
+    if let Some(value) = overlay {
+        state.temp_overlay.store(value, Ordering::Release);
+    }
+    if let Some(value) = hud {
+        state.temp_hud.store(value, Ordering::Release);
+    }
+    #[cfg(windows)]
+    {
+        if state.temp_overlay.load(Ordering::Acquire) {
+            state.capture.stop();
+        }
+        native::notify(app, native::UPDATE);
+    }
+    changed(app);
+    Ok(())
 }
 
 #[tauri::command]

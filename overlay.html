@@ -82,6 +82,17 @@
             <m3e-switch id="rpc" icons="selected" aria-labelledby="rpcLabel" aria-describedby="rpcHint" disabled></m3e-switch>
           </div>
         </section>
+        <section class="session" aria-labelledby="sessionLabel">
+          <div class="section-head"><h2 id="sessionLabel">本次运行</h2></div>
+          <div class="session-row">
+            <div><h3 id="tempOverlayLabel">本次运行临时停用叠加层</h3><p id="tempOverlayHint">立即停用叠加层、菜单快捷键与自动回放，直到下次启动 VStarstrap。不写入配置，重启后自动恢复。</p></div>
+            <m3e-switch id="tempOverlay" icons="selected" aria-labelledby="tempOverlayLabel" aria-describedby="tempOverlayHint"></m3e-switch>
+          </div>
+          <div class="session-row">
+            <div><h3 id="tempHudLabel">本次运行临时停用状态胶囊</h3><p id="tempHudHint">立即隐藏状态胶囊，直到下次启动 VStarstrap。不写入配置，重启后自动恢复。</p></div>
+            <m3e-switch id="tempHud" icons="selected" aria-labelledby="tempHudLabel" aria-describedby="tempHudHint"></m3e-switch>
+          </div>
+        </section>
       </main>
       <main id="layoutEditor" hidden>
         <m3e-button-group variant="connected" id="layoutParts" aria-label="选择要调整的组件">

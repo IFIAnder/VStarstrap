@@ -45,17 +45,8 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
   async function sync() {
     const model = state();
     const prefs = model.overlay;
-    // Temporary disables last for this run only. They mask the prefs sent to
-    // the native overlay, while the saved config keeps its own switches.
-    const overlayTemp = Boolean(model.overlayTempDisabled);
-    const hudTemp = Boolean(model.hudTempDisabled);
-    const effective = { ...prefs, enabled: prefs.enabled && !overlayTemp, hud: prefs.hud && !hudTemp };
     for (const [id, field] of Object.entries(switches)) $(id).checked = prefs[field];
     $('swOverlayHud').disabled = !prefs.enabled;
-    $('swOverlayTemp').checked = overlayTemp;
-    $('swHudTemp').checked = hudTemp;
-    $('overlayTempNote').hidden = !overlayTemp;
-    $('hudTempNote').hidden = !hudTemp;
     for (const control of $('hudSettings').querySelectorAll('m3e-checkbox, m3e-slider, m3e-button')) {
       control.disabled = !prefs.enabled || !prefs.hud;
     }
@@ -99,7 +90,7 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
     await theme.updateComplete;
     const roles = ['surface', 'surface-container-high', 'on-surface', 'primary', 'error', 'on-error'];
     const hud = Object.fromEntries(roles.map(role => [role, window.VStarstrapMonet.readComputedHex(theme, '--sys-' + role)]));
-    const args = { prefs: effective, theme: { ...model.theme, scheme: model.theme.followSystem ? (window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : model.theme.scheme, contrast: model.contrast, hud } };
+    const args = { prefs, theme: { ...model.theme, scheme: model.theme.followSystem ? (window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : model.theme.scheme, contrast: model.contrast, hud } };
     const next = JSON.stringify(args);
     if (next === lastSent) return;
     lastSent = next;
@@ -138,14 +129,6 @@ export function createOverlaySettings({ desktop, state, dirty, error, rejoin, rp
     for (const [id, field] of Object.entries(switches)) {
       $(id).addEventListener('change', () => change(field, $(id).checked));
     }
-    $('swOverlayTemp')?.addEventListener('change', () => {
-      state().overlayTempDisabled = $('swOverlayTemp').checked;
-      void sync();
-    });
-    $('swHudTemp')?.addEventListener('change', () => {
-      state().hudTempDisabled = $('swHudTemp').checked;
-      void sync();
-    });
     $('selReplaySeconds')?.addEventListener('change', () => {
       const value = Number($('selReplaySeconds').value);
       if (replaySecondsChoices.includes(value)) change('replaySeconds', value);

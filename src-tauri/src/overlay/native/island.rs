@@ -87,7 +87,10 @@ pub(in crate::overlay) fn push(app: &AppHandle, source: Option<Player>, notice: 
 /// fall back to another surface when the game banner cannot be shown.
 pub(in crate::overlay) fn try_push(app: &AppHandle, source: Option<Player>, notice: Notice) -> bool {
     let state = app.state::<Overlay>();
-    if !state.ready.load(Ordering::Acquire) || !lock(&state.settings).prefs.enabled {
+    if !state.ready.load(Ordering::Acquire)
+        || state.temporary_overlay()
+        || !lock(&state.settings).prefs.enabled
+    {
         return false;
     }
     let Some(target) = *lock(&state.target) else {
@@ -243,6 +246,7 @@ fn present(app: &AppHandle, id: usize, player: Player, notice: Option<Notice>, h
         let Some(client) = player.client_rect().filter(|_| {
             (fg == player.window() || in_drawer)
                 && player.valid()
+                && !state.temporary_overlay()
                 && lock(&state.settings).prefs.enabled
                 && *lock(&state.target) == Some(player)
         }) else {
