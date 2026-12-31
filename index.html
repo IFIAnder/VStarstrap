@@ -337,22 +337,6 @@
 
               <div class="group-wrap">
                 <div class="group-heading">
-                  <span>游戏统计</span>
-                  <span class="heading-hint" id="gameStatsHint">按累计游玩时长排序</span>
-                </div>
-                <div class="m3e-list" id="gameStatsList"></div>
-              </div>
-
-              <div class="group-wrap">
-                <div class="group-heading">
-                  <span>最近会话</span>
-                  <span class="heading-hint" id="gameHistoryHint">最近 200 次</span>
-                </div>
-                <div class="m3e-list" id="gameHistoryList"></div>
-              </div>
-
-              <div class="group-wrap">
-                <div class="group-heading">
                   <span>会话性能报告</span>
                   <span class="heading-hint">每局平均 / 最低 / 1% Low FPS 与 Ping</span>
                 </div>
@@ -385,6 +369,22 @@
                   </div>
                   <div class="perf-advice" id="perfAdvice" hidden></div>
                 </div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>游戏统计</span>
+                  <span class="heading-hint" id="gameStatsHint">按累计游玩时长排序</span>
+                </div>
+                <div class="m3e-list" id="gameStatsList"></div>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>最近会话</span>
+                  <span class="heading-hint" id="gameHistoryHint">最近 200 次</span>
+                </div>
+                <div class="m3e-list" id="gameHistoryList"></div>
               </div>
             </section>
 
@@ -2211,6 +2211,16 @@
           <m3e-button variant="text" id="accountLogoutBtn">退出登录</m3e-button>
         </div>
       </div>
+    </dialog>
+
+    <dialog class="modal-dialog game-detail-dialog" id="gameDetailDialog" closedby="any" aria-labelledby="gameDetailTitle">
+      <form method="dialog" class="modal-heading">
+        <h1 id="gameDetailTitle">游戏详情</h1>
+        <button type="submit" class="modal-close" aria-label="关闭">
+          <span class="ico" data-ico="close"></span>
+        </button>
+      </form>
+      <div class="game-detail" id="gameDetailBody"></div>
     </dialog>
 
     <div class="snackbar" id="snackbar" role="status" aria-live="polite">

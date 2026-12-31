@@ -246,6 +246,9 @@ pub struct SceneStat {
     pub last_played: String,
     #[serde(default)]
     pub main: bool,
+    /// Daily play time for this scene, used by the per-scene trend chart.
+    #[serde(default)]
+    pub daily: Vec<DayStat>,
 }
 
 /// One calendar day of play time, used by the history trend charts.

@@ -498,7 +498,7 @@ fn record_history(app:&AppHandle,session:&Session)->Result<(),String>{
             stat.sessions=stat.sessions.saturating_add(1);
             stat.last_played=now.clone();
             if is_main { stat.main_secs=stat.main_secs.saturating_add(duration); }
-            add_scene_stat(stat,&place,&place_name,duration,is_main,&now);
+            add_scene_stat(stat,&place,&place_name,duration,is_main,&now,&date);
             add_day_stat(&mut stat.daily,&date,duration,1,0);
         }
         None=>{
@@ -506,7 +506,7 @@ fn record_history(app:&AppHandle,session:&Session)->Result<(),String>{
                 id:game_id,title,total_secs:duration,sessions:1,last_played:now.clone(),letter,
                 main_secs:if is_main{duration}else{0},scenes:Vec::new(),daily:Vec::new(),
             };
-            add_scene_stat(&mut stat,&place,&place_name,duration,is_main,&now);
+            add_scene_stat(&mut stat,&place,&place_name,duration,is_main,&now,&date);
             add_day_stat(&mut stat.daily,&date,duration,1,0);
             stats.insert(0,stat)
         }
@@ -525,7 +525,7 @@ fn record_history(app:&AppHandle,session:&Session)->Result<(),String>{
 
 /// Adds one session to the scene row of a game. The start place is recorded as
 /// the main scene; sub-places are added by their own place id and name.
-fn add_scene_stat(stat:&mut GameStat,place:&str,name:&str,duration:u64,main:bool,now:&str){
+fn add_scene_stat(stat:&mut GameStat,place:&str,name:&str,duration:u64,main:bool,now:&str,date:&str){
     match stat.scenes.iter_mut().find(|s|s.place==place) {
         Some(scene)=>{
             scene.total_secs=scene.total_secs.saturating_add(duration);
@@ -533,11 +533,17 @@ fn add_scene_stat(stat:&mut GameStat,place:&str,name:&str,duration:u64,main:bool
             scene.last_played=now.to_owned();
             scene.main|=main;
             if scene.name.is_empty() && !name.is_empty() { scene.name=name.to_owned(); }
+            add_day_stat(&mut scene.daily,date,duration,1,0);
         }
-        None=>stat.scenes.push(SceneStat{
-            place:place.to_owned(),name:name.to_owned(),total_secs:duration,sessions:1,
-            last_played:now.to_owned(),main,
-        }),
+        None=>{
+            stat.scenes.push(SceneStat{
+                place:place.to_owned(),name:name.to_owned(),total_secs:duration,sessions:1,
+                last_played:now.to_owned(),main,daily:Vec::new(),
+            });
+            if let Some(scene)=stat.scenes.last_mut() {
+                add_day_stat(&mut scene.daily,date,duration,1,0);
+            }
+        }
     }
 }
 

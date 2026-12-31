@@ -3310,7 +3310,12 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   // ---- Game history & statistics ----
-  const historyExpanded = new Set();
+  const STATS_PAGE = 8;
+  const HISTORY_PAGE = 12;
+  let statsExpanded = false;
+  let historyLimit = HISTORY_PAGE;
+  let gameDetailKey = '';
+  let gameDetailScene = '*';
   let perfSessionKey = '';
 
   function perfSessionKeyOf(entry) {
@@ -3426,7 +3431,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       select.disabled = false;
       const options = sessions.slice(0, 30).map(entry => {
         const key = perfSessionKeyOf(entry);
-        const label = `${entry.title || '未知游戏'} · ${formatHistoryDate(entry.started)} · 平均 ${Math.round(Number(entry.performance.avgFps) || 0)} FPS`;
+        const title = entry.title || '未知游戏';
+        const shortTitle = title.length > 12 ? `${title.slice(0, 11)}…` : title;
+        const scene = entry.scene || '主场景';
+        const label = `${shortTitle} · ${scene} · ${formatHistoryShortDate(entry.started)}`;
         return `<m3e-option value="${escapeHTML(key)}"${key === perfSessionKey ? ' selected' : ''}>${escapeHTML(label)}</m3e-option>`;
       }).join('');
       select.innerHTML = options;
@@ -3434,7 +3442,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     }
     const perf = current.performance || {};
     titleEl.textContent = `${current.title || '未知游戏'} · 性能报告`;
-    subEl.textContent = [formatHistoryDate(current.started), current.region || '', formatHistoryDuration(current.durationSecs)].filter(Boolean).join(' · ');
+    subEl.textContent = [formatHistoryDate(current.started), `场景：${current.scene || '主场景'}`, current.region || '', formatHistoryDuration(current.durationSecs)].filter(Boolean).join(' · ');
     const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
     setText('perfAvg', perf.avgFps != null ? `${Math.round(Number(perf.avgFps))}` : '—');
     setText('perfMin', perf.minFps != null ? `${Math.round(Number(perf.minFps))}` : '—');
@@ -3449,6 +3457,153 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     adviceEl.hidden = false;
     adviceEl.innerHTML = `<div class="perf-advice-head"><span class="ico sm">${svgIcon('sparkles')}</span><strong>优化建议</strong></div>${notes.map(note => `<p>${escapeHTML(note)}</p>`).join('')}`;
   }
+
+  function showPerfSession(key) {
+    perfSessionKey = key;
+    renderPerfReport();
+    document.getElementById('perfTitle')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function openGameDetail(key) {
+    gameDetailKey = String(key || '');
+    gameDetailScene = '*';
+    renderGameDetail();
+    const dialog = document.getElementById('gameDetailDialog');
+    if (dialog && typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
+  }
+
+  // Renders the per-game dialog: totals, the combined daily trend, a scene
+  // picker, the aggregate performance of the game/scene and its session list.
+  function renderGameDetail() {
+    const body = document.getElementById('gameDetailBody');
+    const titleEl = document.getElementById('gameDetailTitle');
+    if (!body) return;
+    const stats = Array.isArray(state.gameStats) ? state.gameStats : [];
+    const stat = stats.find(item => String(item.id || '') === gameDetailKey);
+    if (!stat) return;
+    const scenes = Array.isArray(stat.scenes)
+      ? stat.scenes.filter(scene => scene && typeof scene === 'object' && (scene.place || scene.name))
+      : [];
+    if (gameDetailScene !== '*' && !scenes.some(scene => String(scene.place || '') === gameDetailScene)) gameDetailScene = '*';
+    const scene = scenes.find(item => String(item.place || '') === gameDetailScene) || null;
+    const history = Array.isArray(state.gameHistory) ? state.gameHistory : [];
+    const places = new Set(scenes.map(item => String(item.place || '')));
+    const universe = String(stat.id || '').startsWith('u') ? String(stat.id).slice(1) : '';
+    const gameSessions = history.filter(entry => entry && (
+      (universe && String(entry.universe ?? '') === universe) || places.has(String(entry.id || ''))
+    ));
+    const sessions = scene
+      ? history.filter(entry => entry && String(entry.id || '') === String(scene.place || ''))
+      : gameSessions;
+    const total = Number(stat.totalSecs) || 0;
+    const count = Number(stat.sessions) || 0;
+    const mainSecs = Number(stat.mainSecs) || 0;
+    const allSecs = stats.reduce((sum, item) => sum + (Number(item.totalSecs) || 0), 0);
+    const tiles = scene
+      ? [
+          ['场景时长', formatHistoryDuration(Number(scene.totalSecs) || 0, true)],
+          ['会话数', String(Number(scene.sessions) || 0)],
+          ['最近游玩', formatHistoryDate(scene.lastPlayed)],
+          ['占该游戏', `${total ? Math.round(((Number(scene.totalSecs) || 0) / total) * 100) : 0}%`]
+        ]
+      : [
+          ['总时长', formatHistoryDuration(total, true)],
+          ['会话数', String(count)],
+          ['主场景时长', formatHistoryDuration(mainSecs, true)],
+          ['占全部游玩', `${allSecs ? Math.round((total / allSecs) * 100) : 0}%`]
+        ];
+    const statsHtml = `<div class="detail-stats">${tiles.map(([label, value]) => `<div class="detail-stat"><span class="detail-stat-label">${escapeHTML(label)}</span><strong class="detail-stat-value">${escapeHTML(value)}</strong></div>`).join('')}</div>`;
+    const dailySeries = scene ? (Array.isArray(scene.daily) ? scene.daily : []) : (Array.isArray(stat.daily) ? stat.daily : []);
+    const days = trendDays(dailySeries);
+    const secs30 = days.reduce((sum, day) => sum + day.secs, 0);
+    const sessions30 = days.reduce((sum, day) => sum + day.sessions, 0);
+    const trendHtml = dailySeries.length
+      ? trendCard('每日趋势', [
+          { name: '每日游玩时长', color: TREND_COLORS.secs, axis: 'left', values: days.map(day => day.secs / 60), summary: `近 ${TREND_DAYS} 天共 ${formatHistoryDuration(secs30, true)}` },
+          { name: '每日会话数', color: TREND_COLORS.sessions, axis: 'right', values: days.map(day => day.sessions), summary: `近 ${TREND_DAYS} 天共 ${sessions30} 次` }
+        ], days)
+      : `<div class="detail-empty">${escapeHTML('暂无每日数据')}</div>`;
+    const sceneButtons = `<button type="button" class="detail-scene${gameDetailScene === '*' ? ' is-active' : ''}" data-detail-scene="*"><span class="ico sm">${svgIcon('list')}</span><span>${escapeHTML('全部场景')}</span><span class="detail-scene-meta">${escapeHTML(`${count} 次 · ${formatHistoryDuration(total, true)}`)}</span></button>`
+      + scenes.map(item => {
+        const place = String(item.place || '');
+        return `<button type="button" class="detail-scene${place === gameDetailScene ? ' is-active' : ''}" data-detail-scene="${escapeHTML(place)}"><span class="ico sm">${svgIcon(item.main ? 'star' : 'layers')}</span><span>${escapeHTML(item.name || place || '未知场景')}</span>${item.main ? `<span class="history-tag">${escapeHTML('主场景')}</span>` : ''}<span class="detail-scene-meta">${escapeHTML(`${Number(item.sessions) || 0} 次 · ${formatHistoryDuration(Number(item.totalSecs) || 0, true)}`)}</span></button>`;
+      }).join('');
+    const perfEntries = sessions.filter(entry => {
+      const perf = entry?.performance;
+      return perf && Number.isFinite(Number(perf.avgFps)) && Number(perf.avgFps) > 0;
+    });
+    let perfHtml = `<div class="detail-empty">${escapeHTML('暂无性能数据')}</div>`;
+    if (perfEntries.length) {
+      let fpsWeight = 0;
+      let fpsSum = 0;
+      let pingWeight = 0;
+      let pingSum = 0;
+      let minFps = null;
+      let lowFps = null;
+      for (const entry of perfEntries) {
+        const perf = entry.performance;
+        const weight = Math.max(1, Number(perf.samples) || 0);
+        fpsWeight += weight;
+        fpsSum += (Number(perf.avgFps) || 0) * weight;
+        if (Number(perf.avgPing) > 0) {
+          pingWeight += weight;
+          pingSum += Number(perf.avgPing) * weight;
+        }
+        const min = Number(perf.minFps);
+        if (Number.isFinite(min) && min > 0 && (minFps === null || min < minFps)) minFps = min;
+        const low = Number(perf.lowFps);
+        if (Number.isFinite(low) && low > 0 && (lowFps === null || low < lowFps)) lowFps = low;
+      }
+      const perfTiles = [
+        ['平均 FPS', String(fpsWeight ? Math.round(fpsSum / fpsWeight) : 0)],
+        ['最低 FPS', minFps === null ? '—' : String(Math.round(minFps))],
+        ['1% Low', lowFps === null ? '—' : String(Math.round(lowFps))],
+        ['平均 Ping', pingWeight ? `${Math.round(pingSum / pingWeight)} ms` : '—']
+      ];
+      perfHtml = `<div class="detail-stats">${perfTiles.map(([label, value]) => `<div class="detail-stat"><span class="detail-stat-label">${escapeHTML(label)}</span><strong class="detail-stat-value">${escapeHTML(value)}</strong></div>`).join('')}</div>`;
+    }
+    const sessionRows = sessions.length ? sessions.slice(0, 60).map(entry => {
+      const perf = entry.performance || {};
+      const bits = [
+        entry.region,
+        perf.avgFps != null ? `平均 ${Math.round(Number(perf.avgFps))} FPS` : '',
+        perf.lowFps != null ? `1% Low ${Math.round(Number(perf.lowFps))}` : '',
+        perf.avgPing != null ? `${Math.round(Number(perf.avgPing))} ms` : ''
+      ].filter(Boolean);
+      const hasPerf = perf && Array.isArray(perf.series) && perf.series.length > 0;
+      return `<div class="detail-session">
+        <span class="detail-session-icon"><span class="ico sm">${svgIcon('gamepad')}</span></span>
+        <div class="detail-session-main">
+          <span class="detail-session-time">${escapeHTML(formatHistoryShortDate(entry.started))}${entry.scene ? `<span class="history-tag subtle">${escapeHTML(entry.scene)}</span>` : ''}</span>
+          <span class="detail-session-meta">${escapeHTML(bits.join(' · '))}</span>
+        </div>
+        <strong class="detail-session-duration">${escapeHTML(formatHistoryDuration(entry.durationSecs, true))}</strong>
+        ${hasPerf ? `<button type="button" class="detail-perf-link" data-detail-perf="${escapeHTML(perfSessionKeyOf(entry))}">${escapeHTML('性能报告')}</button>` : ''}
+      </div>`;
+    }).join('') : `<div class="detail-empty">${escapeHTML('暂无会话记录')}</div>`;
+    const heading = (icon, title, note) => `<div class="detail-heading"><span class="detail-heading-label"><span class="ico sm">${svgIcon(icon)}</span>${escapeHTML(title)}</span><span class="item-desc">${escapeHTML(note)}</span></div>`;
+    if (titleEl) titleEl.textContent = stat.title || '未知游戏';
+    body.innerHTML = `${statsHtml}
+      <section class="detail-section">${heading('list', '每日趋势', `近 ${TREND_DAYS} 天`)}${trendHtml}</section>
+      <section class="detail-section">${heading('layers', '场景', `${scenes.length} 个`)}<div class="detail-scenes">${sceneButtons}</div></section>
+      <section class="detail-section">${heading('gauge', '性能分析', `${perfEntries.length} 次会话有性能数据`)}${perfHtml}</section>
+      <section class="detail-section">${heading('clock', '最近会话', `${sessions.length} 次`)}<div class="detail-sessions">${sessionRows}</div></section>`;
+  }
+
+  document.getElementById('gameDetailBody')?.addEventListener('click', event => {
+    const sceneButton = event.target.closest?.('[data-detail-scene]');
+    if (sceneButton) {
+      gameDetailScene = sceneButton.dataset.detailScene || '*';
+      renderGameDetail();
+      return;
+    }
+    const perfButton = event.target.closest?.('[data-detail-perf]');
+    if (perfButton) {
+      const dialog = document.getElementById('gameDetailDialog');
+      if (dialog?.open) dialog.close();
+      showPerfSession(perfButton.dataset.detailPerf);
+    }
+  });
 
   function formatHistoryDuration(seconds, compact = false) {
     const total = Math.max(0, Math.round(Number(seconds) || 0));
@@ -3465,7 +3620,16 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     return Number.isNaN(time) ? (value || '') : new Date(time).toLocaleString();
   }
 
+  // Compact date used by the session picker so the scene name stays visible.
+  function formatHistoryShortDate(value) {
+    const time = Date.parse(value);
+    if (Number.isNaN(time)) return value || '';
+    const date = new Date(time);
+    return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  }
+
   const TREND_DAYS = 30;
+  const TREND_COLORS = { secs: 'var(--sys-primary)', sessions: 'var(--sys-secondary)', home: 'var(--sys-tertiary)' };
 
   // Expands a daily series to the last 30 calendar days, so gaps show as zero
   // instead of squeezing the timeline.
@@ -3490,35 +3654,52 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     return days;
   }
 
-  function trendChartSVG(days, valueOf, formatValue) {
-    const W = 420;
-    const H = 170;
+  // One chart with several coloured lines. Durations use the left axis
+  // (minutes) and session counts the right axis; each axis scales to its own
+  // series so a few sessions stay readable next to hours of play time.
+  function trendChartSVG(days, series) {
+    const W = 640;
+    const H = 200;
     const padL = 40;
-    const padR = 14;
-    const padT = 14;
-    const padB = 26;
-    const values = days.map(valueOf);
-    const max = Math.max(1, ...values);
-    const maxY = max * 1.15;
+    const padR = 36;
+    const padT = 18;
+    const padB = 24;
+    const peak = axis => Math.max(1, ...series.filter(item => item.axis === axis).flatMap(item => item.values));
+    const maxLeft = peak('left') * 1.15;
+    const maxRight = peak('right') * 1.15;
     const stepX = days.length > 1 ? (W - padL - padR) / (days.length - 1) : 0;
     const xOf = index => padL + index * stepX;
-    const yOf = value => H - padB - (Math.max(0, Math.min(maxY, value)) / maxY) * (H - padT - padB);
+    const yOf = (value, axis) => {
+      const max = axis === 'right' ? maxRight : maxLeft;
+      return H - padB - (Math.max(0, Math.min(max, value)) / max) * (H - padT - padB);
+    };
     const grid = [0, 0.5, 1].map(part => {
-      const y = yOf(maxY * part);
-      return `<line class="perf-grid" x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" /><text class="perf-axis" x="${padL - 8}" y="${(y + 3).toFixed(1)}" text-anchor="end">${escapeHTML(formatValue(maxY * part))}</text>`;
+      const y = yOf(maxLeft * part, 'left');
+      return `<line class="perf-grid" x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" />`
+        + `<text class="perf-axis" x="${padL - 8}" y="${(y + 3).toFixed(1)}" text-anchor="end">${escapeHTML(String(Math.round(maxLeft * part)))}</text>`
+        + `<text class="perf-axis" x="${W - padR + 8}" y="${(y + 3).toFixed(1)}" text-anchor="start">${escapeHTML(String(Math.round(maxRight * part)))}</text>`;
     }).join('');
-    const path = values.map((value, index) => `${index ? 'L' : 'M'}${xOf(index).toFixed(1)} ${yOf(value).toFixed(1)}`).join(' ');
-    const area = `${path} L${xOf(values.length - 1).toFixed(1)} ${(H - padB).toFixed(1)} L${xOf(0).toFixed(1)} ${(H - padB).toFixed(1)} Z`;
+    const captions = `<text class="perf-axis" x="${padL - 8}" y="10" text-anchor="end">${escapeHTML('分钟')}</text>`
+      + `<text class="perf-axis" x="${W - padR + 8}" y="10" text-anchor="start">${escapeHTML('次')}</text>`;
     const ticks = [0, Math.floor((days.length - 1) / 2), days.length - 1].map(index =>
       `<text class="perf-axis" x="${xOf(index).toFixed(1)}" y="${H - 8}" text-anchor="middle">${escapeHTML(days[index].date.slice(5))}</text>`).join('');
-    const dots = values.map((value, index) => `<circle class="trend-dot" cx="${xOf(index).toFixed(1)}" cy="${yOf(value).toFixed(1)}" r="1.8" />`).join('');
-    return `${grid}${ticks}<path class="trend-area" d="${area}" /><path class="perf-line perf-line-fps" d="${path}" />${dots}`;
+    const lines = series.map(item => {
+      const path = item.values.map((value, index) => `${index ? 'L' : 'M'}${xOf(index).toFixed(1)} ${yOf(value, item.axis).toFixed(1)}`).join(' ');
+      const dots = item.values.map((value, index) => `<circle class="trend-dot" cx="${xOf(index).toFixed(1)}" cy="${yOf(value, item.axis).toFixed(1)}" r="1.7" style="fill:${item.color}" />`).join('');
+      return `<path class="perf-line" style="stroke:${item.color}" d="${path}" />${dots}`;
+    }).join('');
+    return `${grid}${captions}${ticks}${lines}`;
   }
 
-  function trendCard(title, total, days, valueOf, formatValue) {
+  function trendLegend(series) {
+    return `<div class="trend-legend">${series.map(item => `<span class="trend-legend-item"><i class="trend-swatch" style="background:${item.color}"></i><span>${escapeHTML(item.name)}</span><b>${escapeHTML(item.summary)}</b></span>`).join('')}</div>`;
+  }
+
+  function trendCard(title, series, days) {
     return `<div class="solid-card trend-card">
-      <div class="trend-head"><span class="item-title">${escapeHTML(title)}</span><span class="trend-total">${escapeHTML(total)}</span></div>
-      <svg class="perf-chart" viewBox="0 0 420 170" role="img" aria-label="${escapeHTML(title)}">${trendChartSVG(days, valueOf, formatValue)}</svg>
+      <div class="trend-head"><span class="item-title">${escapeHTML(title)}</span><span class="trend-total">${escapeHTML(`近 ${TREND_DAYS} 天`)}</span></div>
+      ${trendLegend(series)}
+      <svg class="perf-chart" viewBox="0 0 640 200" role="img" aria-label="${escapeHTML(title)}">${trendChartSVG(days, series)}</svg>
     </div>`;
   }
 
@@ -3529,11 +3710,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     const sessions = days.reduce((sum, day) => sum + day.sessions, 0);
     const secs = days.reduce((sum, day) => sum + day.secs, 0);
     const home = days.reduce((sum, day) => sum + day.homeSecs, 0);
-    wrap.innerHTML = [
-      trendCard('每日会话数', `近 ${TREND_DAYS} 天共 ${sessions} 次`, days, day => day.sessions, value => String(Math.round(value))),
-      trendCard('每日游玩时长', `近 ${TREND_DAYS} 天共 ${formatHistoryDuration(secs, true)}`, days, day => day.secs / 60, value => `${Math.round(value)} 分钟`),
-      trendCard('每日主页停留', `近 ${TREND_DAYS} 天共 ${formatHistoryDuration(home, true)}`, days, day => day.homeSecs / 60, value => `${Math.round(value)} 分钟`)
-    ].join('');
+    wrap.innerHTML = trendCard('每日趋势', [
+      { name: '每日游玩时长', color: TREND_COLORS.secs, axis: 'left', values: days.map(day => day.secs / 60), summary: `近 ${TREND_DAYS} 天共 ${formatHistoryDuration(secs, true)}` },
+      { name: '每日主页停留', color: TREND_COLORS.home, axis: 'left', values: days.map(day => day.homeSecs / 60), summary: `近 ${TREND_DAYS} 天共 ${formatHistoryDuration(home, true)}` },
+      { name: '每日会话数', color: TREND_COLORS.sessions, axis: 'right', values: days.map(day => day.sessions), summary: `近 ${TREND_DAYS} 天共 ${sessions} 次` }
+    ], days);
   }
 
   function renderGameHistory() {
@@ -3572,7 +3753,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       statsList.innerHTML = '<div class="empty-block"><div class="item-title">还没有游玩记录</div><div class="item-desc">在「集成」开启活动追踪并加入 Roblox 体验后，离开服务器或切换游戏时会自动记录时长。</div></div>';
     } else {
       const sorted = [...stats].sort((a, b) => (Number(b.totalSecs) || 0) - (Number(a.totalSecs) || 0));
-      statsList.innerHTML = sorted.map(item => {
+      const shownStats = statsExpanded ? sorted : sorted.slice(0, STATS_PAGE);
+      statsList.innerHTML = shownStats.map(item => {
         const total = Number(item.totalSecs) || 0;
         const main = Number(item.mainSecs) || 0;
         const share = totalSecs ? Math.round((total / totalSecs) * 100) : 0;
@@ -3585,28 +3767,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         // Statistics are keyed by universe ("u123"); the avatar needs the main
         // scene's place ID, the same way session rows use their place ID.
         const place = String((scenes.find(scene => scene.main) || scenes[0])?.place || '');
-        const open = historyExpanded.has(key);
-        const sceneRows = scenes.map(scene => `
-      <div class="history-scene-row">
-        <div class="history-scene-main">
-          <span class="ico sm" aria-hidden="true">${svgIcon(scene.main ? 'star' : 'layers')}</span>
-          <span class="history-scene-name">${escapeHTML(scene.name || scene.place || '未知场景')}</span>
-          <span class="history-tag${scene.main ? '' : ' subtle'}">${scene.main ? '主场景' : '场景'}</span>
-        </div>
-        <div class="history-row-value">
-          <strong class="history-duration">${escapeHTML(formatHistoryDuration(Number(scene.totalSecs) || 0, true))}</strong>
-          <span class="item-desc">${Number(scene.sessions) || 0} 次</span>
-        </div>
-      </div>`).join('');
-        const dailySeries = Array.isArray(item.daily) ? item.daily : [];
-        const detailDays = trendDays(dailySeries);
-        const detailSessions = detailDays.reduce((sum, day) => sum + day.sessions, 0);
-        const detailSecs = detailDays.reduce((sum, day) => sum + day.secs, 0);
-        const detailCharts = dailySeries.length ? `<div class="trend-grid trend-grid-inline">
-          ${trendCard('每日会话数', `近 ${TREND_DAYS} 天共 ${detailSessions} 次`, detailDays, day => day.sessions, value => String(Math.round(value)))}
-          ${trendCard('每日游玩时长', `近 ${TREND_DAYS} 天共 ${formatHistoryDuration(detailSecs, true)}`, detailDays, day => day.secs / 60, value => `${Math.round(value)} 分钟`)}
-        </div>` : '';
-        const detail = `${sceneRows ? `<div class="history-scenes">${sceneRows}</div>` : ''}${detailCharts || (!sceneRows ? '<div class="history-empty">暂无更多数据</div>' : '')}`;
         return `
       <div class="m3e-list-item">
         <div class="game-history-main">
@@ -3620,33 +3780,46 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
           <strong class="history-duration">${escapeHTML(formatHistoryDuration(total, true))}</strong>
           <span class="item-desc">占 ${share}%${extra.length ? ` · ${extra.length} 个场景` : ''}</span>
         </div>
-        <button type="button" class="history-toggle" data-history-toggle="${escapeHTML(key)}" aria-expanded="${open}" aria-label="${open ? '收起详情' : '展开详情'}"><span class="ico sm${open ? ' flipped' : ''}">${svgIcon('chevronDown')}</span></button>
-      </div>${open ? `<div class="history-detail">${detail}</div>` : ''}`;
-      }).join('');
-      for (const button of statsList.querySelectorAll('[data-history-toggle]')) {
-        button.addEventListener('click', () => {
-          const key = button.dataset.historyToggle;
-          if (historyExpanded.has(key)) historyExpanded.delete(key);
-          else historyExpanded.add(key);
-          renderGameHistory();
-        });
+        <button type="button" class="history-toggle" data-game-detail="${escapeHTML(key)}" aria-label="查看详情"><span class="ico sm">${svgIcon('info')}</span></button>
+      </div>`;
+      }).join('') + (sorted.length > STATS_PAGE ? `<button type="button" class="history-more" data-history-more="stats">${statsExpanded ? '收起' : `显示全部 ${sorted.length} 个游戏`}</button>` : '');
+      for (const button of statsList.querySelectorAll('[data-game-detail]')) {
+        button.addEventListener('click', () => openGameDetail(button.dataset.gameDetail));
       }
+      statsList.querySelector('[data-history-more="stats"]')?.addEventListener('click', () => {
+        statsExpanded = !statsExpanded;
+        renderGameHistory();
+      });
     }
 
     if (!history.length) {
       historyList.innerHTML = '<div class="empty-block"><div class="item-title">暂无会话记录</div><div class="item-desc">每次离开服务器或切换游戏时会记录一条会话，包含开始时间与时长。</div></div>';
     } else {
-      historyList.innerHTML = history.map(entry => `
-      <div class="m3e-list-item">
+      const shownHistory = history.slice(0, historyLimit);
+      historyList.innerHTML = shownHistory.map(entry => {
+        const perf = entry?.performance;
+        const hasPerf = perf && Array.isArray(perf.series) && perf.series.length > 0;
+        const fps = perf && perf.avgFps != null ? `平均 ${Math.round(Number(perf.avgFps))} FPS` : '';
+        return `
+      <div class="m3e-list-item${hasPerf ? ' history-clickable' : ''}"${hasPerf ? ` data-history-perf="${escapeHTML(perfSessionKeyOf(entry))}"` : ''}>
         <div class="game-history-main">
           <div class="game-avatar" aria-hidden="true" data-place="${escapeHTML(entry.id || '')}"><span class="ico">${svgIcon('gamepad')}</span></div>
           <div class="item-copy">
             <div class="item-title">${escapeHTML(entry.title || '未知游戏')}</div>
-            <div class="item-desc">${escapeHTML([formatHistoryDate(entry.started), entry.scene ? `场景：${entry.scene}` : '', entry.region].filter(Boolean).join(' · '))}</div>
+            <div class="item-desc">${escapeHTML([formatHistoryDate(entry.started), entry.scene ? `场景：${entry.scene}` : '', entry.region, fps].filter(Boolean).join(' · '))}</div>
           </div>
         </div>
         <span class="history-duration">${escapeHTML(formatHistoryDuration(entry.durationSecs))}</span>
-      </div>`).join('');
+      </div>`;
+      }).join('') + (history.length > shownHistory.length ? `<button type="button" class="history-more" data-history-more="history">显示更多（剩余 ${history.length - shownHistory.length} 次）</button>` : (historyLimit > HISTORY_PAGE ? `<button type="button" class="history-more" data-history-more="history">收起</button>` : ''));
+      for (const row of historyList.querySelectorAll('[data-history-perf]')) {
+        row.addEventListener('click', () => showPerfSession(row.dataset.historyPerf));
+      }
+      historyList.querySelector('[data-history-more="history"]')?.addEventListener('click', () => {
+        if (historyLimit >= history.length && historyLimit > HISTORY_PAGE) historyLimit = HISTORY_PAGE;
+        else historyLimit += HISTORY_PAGE;
+        renderGameHistory();
+      });
     }
 
     renderPerfReport();
