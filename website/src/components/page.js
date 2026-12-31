@@ -19,7 +19,7 @@ const keys = (...names) => `<span class="keys">${names.map(k=>`<kbd>${k}</kbd>`)
 
 function inline(text, t, home) {
   const values = {
-    overlay: keys('Alt','F'), save: keys('Alt','Shift','S'), fallback: keys('Alt','Shift','F'),
+    overlay: keys('Alt','F'), save: keys('Alt','Shift','S'), fallback: keys('Alt','Shift','F'), reply: keys('Alt','J'),
     guide: `<a href="${guide}">${t.guide}</a>`, issues: `<a href="${issues}">GitHub Issues</a>`,
     discussions: `<a href="${discussions}">GitHub Discussions</a>`, pulls: `<a href="${pulls}">Pull Request</a>`,
     download: `<a href="${home}download/">${t.downloadLink}</a>`,
@@ -55,6 +55,13 @@ function footer(t, home) {
 
 function featureArt(id, t, alt) {
   const styles = [['m3e','M3E'],['fluent','Fluent'],['vista','Vista'],['minimal',t.minimal]];
+  const chart = `<svg viewBox="0 0 420 160" aria-hidden="true">
+      <g stroke="var(--line)" stroke-width="1" opacity=".45"><path d="M0 40H420M0 80H420M0 120H420"/></g>
+      <path fill="none" stroke="var(--app-primary)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M0 118 52 100 104 108 156 76 208 88 260 56 312 68 364 40 420 52"/>
+      <path fill="none" stroke="var(--app-tertiary)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M0 136 52 130 104 132 156 118 208 124 260 110 312 118 364 104 420 112"/>
+      <path fill="none" stroke="var(--app-secondary)" stroke-width="3" stroke-dasharray="6 6" stroke-linecap="round" d="M0 92 52 78 104 84 156 60 208 68 260 46 312 54 364 34 420 42"/>
+    </svg>`;
+  const names = ['NightOwl', 'Mira', 'Kai'];
   const art = {
     style: `<div class="launch-shots">${styles.map(([key,label],i)=>`<div data-window="${key}" ${i?'hidden':''}>${shot(key,`${label} · ${alt}`)}</div>`).join('')}</div>
       <div class="segments" role="group" aria-label="${alt}" hidden>${styles.map(([key,label],i)=>`<button type="button" data-style="${key}" aria-pressed="${!i}">${icon('check')}${label}</button>`).join('')}</div>`,
@@ -63,13 +70,24 @@ function featureArt(id, t, alt) {
     overlay: `<div class="overlay-frame">${shot('overlay',alt)}</div>`,
     replay: `<div class="replay-scene" role="img" aria-label="${alt}"><img src="/art/valley.svg" alt="" loading="lazy" width="840" height="510"><div class="island">${logo()}<div><b>${t.saved}</b><small>${t.simulated}</small></div>${icon('checkCircle')}</div></div>
         <button type="button" class="button demo" hidden>${icon('replay')}${t.demo}</button>`,
+    live: `<div class="dm-scene" role="img" aria-label="${alt}"><img src="/art/valley.svg" alt="" loading="lazy" width="840" height="510">
+        <div class="dm-layer">${names.map((name,i)=>`<span class="dm-bubble"><b>@${name}</b>${t.demos.live.messages[i]}</span>`).join('')}</div>
+        <div class="dm-reply"><span>${t.demos.live.placeholder}</span>${keys('Enter')}</div></div>`,
+    history: `<div class="history-frame" role="img" aria-label="${alt}">
+        <div class="history-stats"><div><b>12h 40m</b><small>${t.demos.history.total}</small></div><div><b>34</b><small>${t.demos.history.sessions}</small></div><div><b>2h 15m</b><small>${t.demos.history.home}</small></div></div>
+        <div class="history-chart">${chart}<div class="history-legend"><span><i style="background:var(--app-primary)"></i>${t.demos.history.total}</span><span><i style="background:var(--app-tertiary)"></i>${t.demos.history.home}</span><span><i style="background:var(--app-secondary)"></i>${t.demos.history.sessions}</span></div></div>
+      </div>`,
+    friends: `<div class="friends-frame" role="img" aria-label="${alt}">
+        <div class="friends-head"><b>${t.demos.friends.title}</b><span>${t.demos.friends.inGame}</span></div>
+        ${names.map((name,i)=>`<div class="friend-row"><i>${name[0]}</i><span><b>${name}</b><small>${t.demos.friends.playing}</small></span><em>${t.demos.friends.join}</em></div>`).join('')}
+      </div>`,
     integrations: `<div class="integration-frame" role="img" aria-label="${alt}"><div>${icon('hub')}Discord${shot('discord')}</div><div>${icon('film')}Bilibili${shot('linker')}</div></div>`,
   };
   return `<div class="art">${art[id]}</div>`;
 }
 
 function features(t,home) {
-  const badges = {style:['palette','7-sided-cookie'], launch:['play','slanted'], mods:['puzzle','sunny'], overlay:['gamepad','4-leaf-clover'],replay:['replay','arch'],integrations:['hub','12-sided-cookie']};
+  const badges = {style:['palette','7-sided-cookie'], launch:['play','slanted'], mods:['puzzle','sunny'], overlay:['gamepad','4-leaf-clover'],replay:['replay','arch'],live:['film','arch'],history:['dashboard','7-sided-cookie'],friends:['hub','sunny'],integrations:['hub','12-sided-cookie']};
   const rows = Object.entries(t.sections).map(([id,[label,title,body,alt]])=>{
     const [glyph,shape]=badges[id];
     return `<article class="feature ${id}" id="${id}">

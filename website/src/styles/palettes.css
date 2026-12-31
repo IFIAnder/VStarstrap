@@ -4,10 +4,10 @@
 .shot-vista { aspect-ratio:904/460; background-image:var(--shot-windows); background-size:101.769912% auto; background-position:0 80.427046% }
 .shot-minimal { aspect-ratio:780/324; background-image:var(--shot-windows); background-size:117.948718% auto; background-position:0 100% }
 .shot-join { aspect-ratio:1190/236; background-image:var(--shot-controls); background-size:100% auto; background-position:0 0% }
-.shot-fonts { aspect-ratio:1190/687; background-image:var(--shot-controls); background-size:100% auto; background-position:0 9.637595% }
-.shot-flags { aspect-ratio:1190/294; background-image:var(--shot-controls); background-size:100% auto; background-position:0 32.19697% }
-.shot-linker { aspect-ratio:1190/189; background-image:var(--shot-controls); background-size:100% auto; background-position:0 41.043536% }
-.shot-discord { aspect-ratio:1190/182; background-image:var(--shot-controls); background-size:100% auto; background-position:0 47.413793% }
+.shot-fonts { aspect-ratio:1190/687; background-image:var(--shot-controls); background-size:100% auto; background-position:0 9.629924% }
+.shot-flags { aspect-ratio:1190/294; background-image:var(--shot-controls); background-size:100% auto; background-position:0 32.174811% }
+.shot-linker { aspect-ratio:1190/189; background-image:var(--shot-controls); background-size:100% auto; background-position:0 41.016274% }
+.shot-discord { aspect-ratio:1190/184; background-image:var(--shot-controls); background-size:100% auto; background-position:0 47.413793% }
 .shot-overlay { aspect-ratio:824/1580; background-image:var(--shot-controls); background-size:144.417476% auto; background-position:0 100% }
 .shot-installer { aspect-ratio:1600/1031; background-image:var(--shot-setup); background-size:100% auto; background-position:0 0% }
 :root {

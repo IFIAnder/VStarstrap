@@ -1749,6 +1749,21 @@ body.has-ui-bg .top-bar { background: color-mix(in srgb, var(--sys-surface) 84%,
 .trend-swatch { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .trend-card .perf-chart { width: 100%; height: auto; display: block; }
 .trend-dot { opacity: 0.75; }
+.chart-hit { fill: transparent; pointer-events: all; }
+.chart-tip {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  padding: 6px 9px;
+  border-radius: var(--shape-xs);
+  background: var(--sys-inverse-surface);
+  color: var(--sys-inverse-on-surface);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
 
 /* ---- Game detail dialog ---- */
 .game-detail-dialog[open] { width: min(720px, calc(100vw - 48px)); }

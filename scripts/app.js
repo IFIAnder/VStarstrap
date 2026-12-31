@@ -3366,11 +3366,65 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     }).join('');
     const fpsPath = pathFor(fpsValues, yFps);
     const pingPath = pingNums.length ? pathFor(pingValues, yPing) : '';
+    const hits = series.map((point, index) => {
+      const t = Number(point.t) || 0;
+      const x = xOf(t);
+      const prev = index > 0 ? xOf(Number(series[index - 1].t) || 0) : x - 12;
+      const next = index < series.length - 1 ? xOf(Number(series[index + 1].t) || 0) : x + 12;
+      const width = Math.max(5, Math.min(28, next - prev));
+      const rows = [fmtT(t)];
+      if (fpsValues[index] != null) rows.push(`FPS  ${Math.round(fpsValues[index])}`);
+      if (pingValues[index] != null) rows.push(`Ping  ${Math.round(pingValues[index])} ms`);
+      const tip = rows.join('\n');
+      return `<rect class="chart-hit" x="${(x - width / 2).toFixed(1)}" y="${padT}" width="${width.toFixed(1)}" height="${H - padT - padB}" data-tip="${escapeHTML(tip)}"><title>${escapeHTML(tip)}</title></rect>`;
+    }).join('');
     return `
       <text class="perf-axis perf-axis-title" x="${padL}" y="10">FPS（左轴）${pingNums.length ? ' · Ping ms（右轴）' : ''}</text>
       ${grid}${xTicks}
       ${fpsPath ? `<path class="perf-line perf-line-fps" d="${fpsPath}" />` : ''}
-      ${pingPath ? `<path class="perf-line perf-line-ping" d="${pingPath}" />` : ''}`;
+      ${pingPath ? `<path class="perf-line perf-line-ping" d="${pingPath}" />` : ''}
+      ${hits}`;
+  }
+
+  // Hover tooltip for every chart point: the invisible hit columns are rendered
+  // by the chart helpers, this binds the floating label to the chart's parent.
+  function bindChartTooltips(root) {
+    if (!root) return;
+    const svgs = root.matches?.('svg.perf-chart') ? [root] : [...root.querySelectorAll('svg.perf-chart')];
+    for (const svg of svgs) {
+      if (svg.dataset.tooltips === 'on') continue;
+      const hits = svg.querySelectorAll('.chart-hit');
+      if (!hits.length) continue;
+      const host = svg.parentElement;
+      if (!host) continue;
+      svg.dataset.tooltips = 'on';
+      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      const tip = document.createElement('div');
+      tip.className = 'chart-tip';
+      tip.hidden = true;
+      host.appendChild(tip);
+      const move = event => {
+        const hit = event.target.closest?.('.chart-hit');
+        if (!hit || !svg.contains(hit)) { tip.hidden = true; return; }
+        const rect = host.getBoundingClientRect();
+        tip.textContent = hit.dataset.tip || '';
+        tip.hidden = false;
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const tw = tip.offsetWidth;
+        const th = tip.offsetHeight;
+        let left = x + 14;
+        if (left + tw > rect.width - 4) left = x - tw - 14;
+        let top = y - th - 12;
+        if (top < 4) top = y + 16;
+        tip.style.left = `${Math.max(4, Math.min(Math.max(4, rect.width - tw - 4), left))}px`;
+        tip.style.top = `${Math.max(4, top)}px`;
+      };
+      const hide = () => { tip.hidden = true; };
+      svg.addEventListener('pointermove', move);
+      svg.addEventListener('pointerdown', move);
+      svg.addEventListener('pointerleave', hide);
+    }
   }
 
   function buildPerfAdvice(entry) {
@@ -3453,6 +3507,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     statsEl.hidden = false;
     chartEl.innerHTML = perfChartSVG(perf);
     chartWrap.hidden = !chartEl.innerHTML;
+    bindChartTooltips(chartEl);
     const notes = buildPerfAdvice(current);
     adviceEl.hidden = false;
     adviceEl.innerHTML = `<div class="perf-advice-head"><span class="ico sm">${svgIcon('sparkles')}</span><strong>优化建议</strong></div>${notes.map(note => `<p>${escapeHTML(note)}</p>`).join('')}`;
@@ -3588,6 +3643,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       <section class="detail-section">${heading('layers', '场景', `${scenes.length} 个`)}<div class="detail-scenes">${sceneButtons}</div></section>
       <section class="detail-section">${heading('gauge', '性能分析', `${perfEntries.length} 次会话有性能数据`)}${perfHtml}</section>
       <section class="detail-section">${heading('clock', '最近会话', `${sessions.length} 次`)}<div class="detail-sessions">${sessionRows}</div></section>`;
+    bindChartTooltips(body);
   }
 
   document.getElementById('gameDetailBody')?.addEventListener('click', event => {
@@ -3688,7 +3744,19 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       const dots = item.values.map((value, index) => `<circle class="trend-dot" cx="${xOf(index).toFixed(1)}" cy="${yOf(value, item.axis).toFixed(1)}" r="1.7" style="fill:${item.color}" />`).join('');
       return `<path class="perf-line" style="stroke:${item.color}" d="${path}" />${dots}`;
     }).join('');
-    return `${grid}${captions}${ticks}${lines}`;
+    const hits = days.map((day, index) => {
+      const rows = series.map(item => {
+        const value = Number(item.values[index]) || 0;
+        const text = item.axis === 'right'
+          ? `${Math.round(value)} 次`
+          : (value >= 60 ? `${Math.floor(value / 60)} 小时 ${Math.round(value % 60)} 分钟` : (value < 1 && value > 0 ? `${Math.round(value * 60)} 秒` : `${Math.round(value)} 分钟`));
+        return `${item.name}  ${text}`;
+      });
+      const tip = [String(day.date || ''), ...rows].join('\n');
+      const width = Math.max(stepX, 6);
+      return `<rect class="chart-hit" x="${(xOf(index) - width / 2).toFixed(1)}" y="${padT}" width="${width.toFixed(1)}" height="${H - padT - padB}" data-tip="${escapeHTML(tip)}"><title>${escapeHTML(tip)}</title></rect>`;
+    }).join('');
+    return `${grid}${captions}${ticks}${lines}${hits}`;
   }
 
   function trendLegend(series) {
@@ -3715,6 +3783,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       { name: '每日主页停留', color: TREND_COLORS.home, axis: 'left', values: days.map(day => day.homeSecs / 60), summary: `近 ${TREND_DAYS} 天共 ${formatHistoryDuration(home, true)}` },
       { name: '每日会话数', color: TREND_COLORS.sessions, axis: 'right', values: days.map(day => day.sessions), summary: `近 ${TREND_DAYS} 天共 ${sessions} 次` }
     ], days);
+    bindChartTooltips(wrap);
   }
 
   function renderGameHistory() {
