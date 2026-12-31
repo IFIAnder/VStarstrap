@@ -1,4 +1,5 @@
 mod activity;
+mod accelerator;
 mod account;
 mod app_update;
 mod audio_tools;
@@ -247,6 +248,21 @@ pub struct SceneStat {
     pub main: bool,
 }
 
+/// One calendar day of play time, used by the history trend charts.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DayStat {
+    /// Local calendar date in `YYYY-MM-DD` form.
+    pub date: String,
+    #[serde(default)]
+    pub secs: u64,
+    #[serde(default)]
+    pub sessions: u64,
+    /// Time spent in the Roblox app outside any experience (home / menus).
+    #[serde(default)]
+    pub home_secs: u64,
+}
+
 /// Aggregated play time per game (universe), derived from finished sessions.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -264,6 +280,9 @@ pub struct GameStat {
     /// Every place played in this universe; sub-places are folded in the UI.
     #[serde(default)]
     pub scenes: Vec<SceneStat>,
+    /// Daily totals for this game, kept for the trend charts.
+    #[serde(default)]
+    pub daily: Vec<DayStat>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -282,6 +301,7 @@ pub struct BackendState {
     pub recent_games: Vec<RecentGame>,
     pub game_history: Vec<GameHistoryEntry>,
     pub game_stats: Vec<GameStat>,
+    pub play_daily: Vec<DayStat>,
     pub mods: Vec<ModItem>,
     pub cache_items: Vec<CacheItem>,
     pub fast_flags: Value,
@@ -384,13 +404,14 @@ async fn load_backend_state(app: AppHandle, legacy_config: Option<Value>) -> Res
         let recent_games=recent_games_from_config(&config);
         let game_history=game_history_from_config(&config);
         let game_stats=game_stats_from_config(&config);
+        let play_daily=play_daily_from_config(&config);
         let fast_flags=config["fastFlags"].clone();
         let (player_allowed_flags, player_allowlist_updated_at)=load_cached_allowlist(&app);
         activity::configure(&app,&config);
         refresh_player_allowlist_background(app.clone());
         let capabilities=json!({"protocolLaunch":protocol::startup().map(|link|link.is_some()),"platform":std::env::consts::OS,"playerFastFlags":"pass-through", "installations":deployment::installations(&app)?,
             "activityTracking":cfg!(windows),"serverLocation":cfg!(windows),"discord":cfg!(windows),"discordJoin":cfg!(windows),"multiInstance":cfg!(windows)});
-        Ok(BackendState{config,recent_games,game_history,game_stats,mods,cache_items,fast_flags,capabilities,player_allowed_flags,player_allowlist_updated_at})
+        Ok(BackendState{config,recent_games,game_history,game_stats,play_daily,mods,cache_items,fast_flags,capabilities,player_allowed_flags,player_allowlist_updated_at})
     }).await.map_err(|e|e.to_string())?
 }
 
@@ -402,10 +423,10 @@ fn save_config(app: AppHandle, config: Value) -> Result<(),String> {
     // Play history, the last server and pinned friends are written outside the
     // settings form, never by the WebView.
     let stored=read_config(&app)?;
-    for key in ["recentGames","gameHistory","gameStats","friendsPinned","lastServer"] {
+    for key in ["recentGames","gameHistory","gameStats","playDaily","friendsPinned","lastServer"] {
         config[key]=stored[key].clone();
     }
-    config["schemaVersion"]=json!(3);
+    config["schemaVersion"]=json!(4);
     config["updatedAt"]=json!(Utc::now().to_rfc3339());
     write_config(&app,&config)?;
     i18n::load(&app);
@@ -433,7 +454,7 @@ fn valid_discord_id(id: &str) -> bool {
 fn configure_activity(app:AppHandle, integrations:Value)->Result<(),String>{
     let Some(values)=integrations.as_object() else{return Err("集成设置格式无效".into());};
     let mut config=default_config();
-    for key in ["activityTracking","serverLocation","discordRpc","discordJoin","multiInstance"] {
+    for key in ["activityTracking","serverLocation","discordRpc","discordJoin","multiInstance","boosterCheck"] {
         config["integrations"][key]=json!(values.get(key).and_then(Value::as_bool).unwrap_or(false));
     }
     let app_id=values.get("discordAppId").and_then(Value::as_str).unwrap_or_default();
@@ -468,8 +489,9 @@ fn clear_game_history(app:AppHandle)->Result<(),String> {
     let mut config=read_config(&app)?;
     config["gameHistory"]=json!([]);
     config["gameStats"]=json!([]);
+    config["playDaily"]=json!([]);
     write_config(&app,&config)?;
-    let _=app.emit("vstarstrap:game-history-updated",json!({"history":[],"stats":[]}));
+    let _=app.emit("vstarstrap:game-history-updated",json!({"history":[],"stats":[],"daily":[]}));
     Ok(())
 }
 
@@ -1283,8 +1305,8 @@ fn preview_friend_notification(app: AppHandle) -> Result<(), String> {
 /// Applies the online-notification switches without waiting for a settings
 /// save, so toggling them takes effect within one watcher poll.
 #[tauri::command]
-fn apply_friend_notify(notify: bool, game_only: bool, in_game_only: bool) -> Result<(), String> {
-    account::set_notify_prefs(notify, game_only, in_game_only);
+fn apply_friend_notify(notify: bool, game_only: bool, in_game_only: bool, pinned_only: bool) -> Result<(), String> {
+    account::set_notify_prefs(notify, game_only, in_game_only, pinned_only);
     Ok(())
 }
 
@@ -1622,6 +1644,7 @@ pub fn run() {
             apply_tray,
             preview_friend_notification,
             apply_friend_notify,
+            accelerator::accelerator_status,
             notice_ready,
             notice_done,
             validate_fast_flags
@@ -2003,7 +2026,7 @@ fn toast(app:&AppHandle,text:&str){
 
 pub(crate) fn default_config() -> Value {
     json!({
-        "schemaVersion": 3,
+        "schemaVersion": 4,
         "language": "zh-CN",
         "theme": {
             "color": "#C9B6F2",
@@ -2015,12 +2038,13 @@ pub(crate) fn default_config() -> Value {
         },
         "overlay": overlay::Preferences::default(),
         "integrations": {
-            "activityTracking": false,
-            "serverLocation": false,
+            "activityTracking": true,
+            "serverLocation": true,
             "discordRpc": false,
             "discordAppId": "",
             "discordJoin": false,
-            "multiInstance": false
+            "multiInstance": false,
+            "boosterCheck": false
         },
         "customApps": [],
         "engine": {
@@ -2041,12 +2065,14 @@ pub(crate) fn default_config() -> Value {
         "recentGames": [],
         "gameHistory": [],
         "gameStats": [],
+        "playDaily": [],
         "lastServer": null,
         "friendsPinned": [],
         "trayIcon": true,
         "friendsNotify": true,
         "friendsNotifyGameOnly": false,
         "friendsNotifyInGameOnly": false,
+        "friendsNotifyPinnedOnly": false,
         "backgrounds": {
             "ui": { "image": "", "fill": "auto", "blur": 0, "opacity": 100 },
             "launch": { "image": "", "fill": "auto", "blur": 0, "opacity": 100 }
@@ -2104,14 +2130,23 @@ fn normalize_config(mut cfg:Value)->Result<Value,String>{
         cfg["overlay"]["hudRegion"]=json!(old);
         cfg["overlay"]["hud"]=json!(true);
     }
+    let old_schema = cfg.get("schemaVersion").and_then(Value::as_u64);
     let mut cfg=merge_defaults(default_config(),cfg);
+    // 0.6.0 turns activity tracking and server location on by default. Older
+    // saved configs that still carry the pre-0.6 schema get the new defaults
+    // once; configs without a schema come from the settings form and are kept.
+    if old_schema.is_some_and(|version| version < 4) {
+        cfg["integrations"]["activityTracking"]=json!(true);
+        cfg["integrations"]["serverLocation"]=json!(true);
+    }
+    cfg["schemaVersion"]=json!(4);
     if !matches!(cfg["language"].as_str(),Some("zh-CN"|"zh-TW"|"en")) {
         cfg["language"]=json!("zh-CN");
     }
     for field in ["theme","engine","integrations","deployment","fastFlags"]{
         if !cfg[field].is_object(){return Err(format!("配置项 {field} 必须是对象"));}
     }
-    for field in ["mods","customApps","recentGames","gameHistory","gameStats"]{
+    for field in ["mods","customApps","recentGames","gameHistory","gameStats","playDaily"]{
         if !cfg[field].as_array().is_some_and(|a|a.iter().all(Value::is_object)) {return Err(format!("配置项 {field} 格式错误"));}
     }
     if !cfg["friendsPinned"].as_array().is_some_and(|a|a.iter().all(Value::is_u64)) {return Err("配置项 friendsPinned 格式错误".into());}
@@ -2132,8 +2167,11 @@ fn normalize_config(mut cfg:Value)->Result<Value,String>{
         }
         _ => return Err("配置项 lastServer 格式错误".into()),
     }
-    for key in ["activityTracking","serverLocation","discordRpc","discordJoin","multiInstance"] {
+    for key in ["activityTracking","serverLocation","discordRpc","discordJoin","multiInstance","boosterCheck"] {
         if !cfg["integrations"][key].is_boolean(){return Err(format!("集成开关 {key} 格式错误"));}
+    }
+    for key in ["friendsNotify","friendsNotifyGameOnly","friendsNotifyInGameOnly","friendsNotifyPinnedOnly","trayIcon"] {
+        if !cfg[key].is_boolean(){return Err(format!("配置项 {key} 格式错误"));}
     }
     if !enabled(&cfg,"activityTracking"){cfg["integrations"]["serverLocation"]=json!(false);cfg["integrations"]["discordRpc"]=json!(false);}
     if !enabled(&cfg,"discordRpc"){cfg["integrations"]["discordJoin"]=json!(false);}
@@ -2228,6 +2266,29 @@ pub(crate) fn game_history_from_config(config: &Value) -> Vec<GameHistoryEntry> 
 pub(crate) fn game_stats_from_config(config: &Value) -> Vec<GameStat> {
     serde_json::from_value(config.get("gameStats").cloned().unwrap_or_else(|| json!([])))
         .unwrap_or_default()
+}
+
+pub(crate) fn play_daily_from_config(config: &Value) -> Vec<DayStat> {
+    serde_json::from_value(config.get("playDaily").cloned().unwrap_or_else(|| json!([])))
+        .unwrap_or_default()
+}
+
+/// Adds one day's totals to a daily series, keeping it sorted and bounded.
+pub(crate) fn add_day_stat(days: &mut Vec<DayStat>, date: &str, secs: u64, sessions: u64, home_secs: u64) {
+    if secs == 0 && sessions == 0 && home_secs == 0 { return; }
+    match days.iter_mut().find(|day| day.date == date) {
+        Some(day) => {
+            day.secs = day.secs.saturating_add(secs);
+            day.sessions = day.sessions.saturating_add(sessions);
+            day.home_secs = day.home_secs.saturating_add(home_secs);
+        }
+        None => days.push(DayStat { date: date.to_owned(), secs, sessions, home_secs }),
+    }
+    days.sort_by(|a, b| a.date.cmp(&b.date));
+    if days.len() > 366 {
+        let extra = days.len() - 366;
+        days.drain(0..extra);
+    }
 }
 
 fn roblox_root() -> Option<PathBuf> {
@@ -2544,7 +2605,7 @@ fn object_len(value: &Value) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::join_uri;
+    use super::{add_day_stat, join_uri, normalize_config};
 
     #[test]
     fn private_server_links_never_mix_instance_and_access_code() {
@@ -2568,6 +2629,42 @@ mod tests {
             join_uri("94895358436991", None, None),
             "roblox://experiences/start?placeId=94895358436991"
         );
+    }
+
+    #[test]
+    fn day_stats_merge_sort_and_keep_a_year() {
+        let mut days = Vec::new();
+        add_day_stat(&mut days, "2026-12-30", 60, 1, 0);
+        add_day_stat(&mut days, "2026-12-31", 120, 2, 30);
+        add_day_stat(&mut days, "2026-12-30", 40, 1, 10);
+        assert_eq!(days.len(), 2);
+        assert_eq!(days[0].date, "2026-12-30");
+        assert_eq!(days[0].secs, 100);
+        assert_eq!(days[0].sessions, 2);
+        assert_eq!(days[0].home_secs, 10);
+        for index in 0..400 {
+            add_day_stat(&mut days, &format!("2026-{index:03}"), 1, 1, 0);
+        }
+        assert_eq!(days.len(), 366);
+    }
+
+    #[test]
+    fn older_configs_turn_activity_tracking_on_once() {
+        let old = serde_json::json!({
+            "schemaVersion": 3,
+            "integrations": {"activityTracking": false, "serverLocation": false}
+        });
+        let config = normalize_config(old).unwrap();
+        assert_eq!(config["integrations"]["activityTracking"], true);
+        assert_eq!(config["integrations"]["serverLocation"], true);
+        assert_eq!(config["schemaVersion"], 4);
+        // Settings-form saves carry no schemaVersion and keep the user's choices.
+        let form = serde_json::json!({
+            "integrations": {"activityTracking": false, "serverLocation": false}
+        });
+        let config = normalize_config(form).unwrap();
+        assert_eq!(config["integrations"]["activityTracking"], false);
+        assert_eq!(config["integrations"]["serverLocation"], false);
     }
 }
 

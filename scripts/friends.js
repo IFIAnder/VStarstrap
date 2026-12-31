@@ -1,5 +1,6 @@
 import './release-guard.js';
-import './i18n.js';
+import { translateText } from './i18n.js';
+import { confirm } from '@tauri-apps/plugin-dialog';
 import '@m3e/web/theme';
 import '@m3e/web/button';
 import '@m3e/web/icon-button';
@@ -520,6 +521,16 @@ async function joinFriend(friend) {
     return;
   }
   if (joined === Number(friend.userId)) return;
+  if (desktop) {
+    const status = await invoke('accelerator_status').catch(() => null);
+    if (status?.enabled && status.ok === false) {
+      const proceed = await confirm(
+        translateText('未检测到游戏加速器或代理，且无法直接连接 Roblox。可能无法进入游戏，仍要加入吗？'),
+        { title: 'VStarstrap.', kind: 'warning' }
+      );
+      if (!proceed) return;
+    }
+  }
   joined = Number(friend.userId);
   render();
   note(`正在加入 ${name} 的游戏…`);

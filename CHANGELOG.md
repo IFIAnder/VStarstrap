@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.0-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.9-alpha...v0.6.0-alpha) (2026-12-31)
+
+
+### 新功能
+
+* **history:** 游戏历史统计新增每日趋势：按天统计会话数、游玩时长与 Roblox 主页停留时长，总览与每个游戏展开后均显示最近 30 天折线图
+* **integrations:** 新增加速器 / 代理检测：启动 Roblox 前检查常见游戏加速器、系统代理、代理环境变量与直连可达性，都未检测到时先确认（可在「集成 → 活动追踪与 Discord」开启）
+* **account:** 好友上线通知新增「仅置顶好友提示」，只提醒在好友列表中置顶的好友上线或开始游戏
+
+
+### 更改
+
+* **integrations:** 活动追踪与服务器位置提示改为默认开启（旧配置升级时自动开启一次，设置页保存的配置不会被覆盖）
+
+
 ## [0.5.9-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.8-alpha...v0.5.9-alpha) (2026-12-24)
 
 

@@ -318,8 +318,21 @@
                     <strong class="history-stat-value history-stat-value-small" id="statLastPlayed">—</strong>
                     <span class="history-stat-sub" id="statLastPlayedSub">尚未记录</span>
                   </div>
+                  <div class="solid-card history-stat-tile">
+                    <span class="history-stat-label">主页停留时长</span>
+                    <strong class="history-stat-value" id="statHomePlaytime">0 分钟</strong>
+                    <span class="history-stat-sub" id="statHomePlaytimeSub">Roblox 已打开但未进入体验的时间</span>
+                  </div>
                 </div>
-                <p class="history-note">游玩历史与统计只保存在本机，不会上传。开启「集成 → 活动追踪」后，每次离开服务器或切换游戏会自动记录一次会话。</p>
+                <p class="history-note">游玩历史与统计只保存在本机，不会上传。开启「集成 → 活动追踪」后，每次离开服务器或切换游戏会自动记录一次会话；主页停留时长会在 Roblox Player 打开但尚未进入体验时累计。</p>
+              </div>
+
+              <div class="group-wrap">
+                <div class="group-heading">
+                  <span>游玩趋势</span>
+                  <span class="heading-hint" id="playTrendHint">按天统计最近 30 天</span>
+                </div>
+                <div class="trend-grid" id="playTrendCharts"></div>
               </div>
 
               <div class="group-wrap">
@@ -634,6 +647,13 @@
                   </div>
                   <div class="m3e-list-item">
                     <div class="item-copy">
+                      <div class="item-title">启动前检查加速器或代理</div>
+                      <div class="item-desc">开启后，启动 Roblox 前会检查常见的游戏加速器、系统代理、代理环境变量以及能否直接连接 Roblox；都未检测到时先提醒确认。检测只读取进程名与系统代理设置，不保存任何内容。</div>
+                    </div>
+                    <m3e-switch id="swBoosterCheck" icons="selected"></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
                       <div class="item-title" id="discordRpcLabel">Discord Rich Presence</div>
                       <div class="item-desc" id="discordRpcDesc">在 Discord 桌面版显示体验名称、封面、创作者和游玩时长。可见范围由 Discord 隐私设置决定。</div>
                     </div>
@@ -718,6 +738,13 @@
                       <div class="item-desc">只在游玩 Roblox 时用顶部横幅提醒，不在桌面右下角弹出通知。</div>
                     </div>
                     <m3e-switch id="swFriendNotifyInGameOnly" icons="selected"></m3e-switch>
+                  </div>
+                  <div class="m3e-list-item">
+                    <div class="item-copy">
+                      <div class="item-title">仅置顶好友提示</div>
+                      <div class="item-desc">只提醒在好友列表中置顶的好友上线或开始游戏。</div>
+                    </div>
+                    <m3e-switch id="swFriendNotifyPinnedOnly" icons="selected"></m3e-switch>
                   </div>
                   <div class="m3e-list-item">
                     <div class="item-copy">

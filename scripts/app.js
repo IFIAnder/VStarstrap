@@ -88,12 +88,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     language: 'zh-CN',
     overlay: overlayDefaults,
     integrations: {
-      activityTracking: false,
-      serverLocation: false,
+      activityTracking: true,
+      serverLocation: true,
       discordRpc: false,
       discordAppId: '',
       discordJoin: false,
-      multiInstance: false
+      multiInstance: false,
+      boosterCheck: false
     },
     customApps: [],
     engine: {
@@ -124,6 +125,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     lastServer: null,
     gameHistory: [],
     gameStats: [],
+    playDaily: [],
     pinnedPlaces: [],
     profiles: [],
     activeProfile: '',
@@ -133,6 +135,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     friendsNotify: true,
     friendsNotifyGameOnly: false,
     friendsNotifyInGameOnly: false,
+    friendsNotifyPinnedOnly: false,
     backgrounds: {
       ui: { image: '', fill: 'auto', blur: 0, opacity: 100 },
       launch: { image: '', fill: 'auto', blur: 0, opacity: 100 }
@@ -361,6 +364,12 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
         const payload = event.payload || {};
         state.gameHistory = Array.isArray(payload.history) ? payload.history : [];
         state.gameStats = Array.isArray(payload.stats) ? payload.stats : [];
+        state.playDaily = Array.isArray(payload.daily) ? payload.daily : state.playDaily;
+        renderGameHistory();
+      });
+      await listen('vstarstrap:play-daily-updated', event => {
+        const payload = event.payload || {};
+        state.playDaily = Array.isArray(payload.daily) ? payload.daily : state.playDaily;
         renderGameHistory();
       });
       await listen('vstarstrap:last-server-updated', event => {
@@ -518,6 +527,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     state.recentGames = Array.isArray(backend.recentGames) ? backend.recentGames : state.recentGames;
     state.gameHistory = Array.isArray(backend.gameHistory) ? backend.gameHistory : state.gameHistory;
     state.gameStats = Array.isArray(backend.gameStats) ? backend.gameStats : state.gameStats;
+    state.playDaily = Array.isArray(backend.playDaily) ? backend.playDaily : state.playDaily;
     state.mods = Array.isArray(backend.mods) ? backend.mods : state.mods;
     state.cacheItems = Array.isArray(backend.cacheItems) ? backend.cacheItems : state.cacheItems;
     state.desktopReady = true;
@@ -531,7 +541,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
   }
 
   function applyIntegrationCapabilities() {
-    for (const id of ['swActivityTracking', 'swServerLocation', 'swDiscordRpc', 'swDiscordJoin', 'swMultiInstance']) {
+    for (const id of ['swActivityTracking', 'swServerLocation', 'swDiscordRpc', 'swDiscordJoin', 'swMultiInstance', 'swBoosterCheck']) {
       const control = document.getElementById(id);
       if (control) {
         control.disabled = false;
@@ -613,6 +623,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     next.friendsNotify = config?.friendsNotify !== false;
     next.friendsNotifyGameOnly = config?.friendsNotifyGameOnly === true;
     next.friendsNotifyInGameOnly = config?.friendsNotifyInGameOnly === true;
+    next.friendsNotifyPinnedOnly = config?.friendsNotifyPinnedOnly === true;
+    next.playDaily = Array.isArray(config?.playDaily) ? config.playDaily : [];
     next.backgrounds = {
       ui: normalizeBackground(next.backgrounds?.ui),
       launch: normalizeBackground(next.backgrounds?.launch)
@@ -3453,6 +3465,77 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     return Number.isNaN(time) ? (value || '') : new Date(time).toLocaleString();
   }
 
+  const TREND_DAYS = 30;
+
+  // Expands a daily series to the last 30 calendar days, so gaps show as zero
+  // instead of squeezing the timeline.
+  function trendDays(series) {
+    const byDate = new Map();
+    for (const day of Array.isArray(series) ? series : []) {
+      if (!day || typeof day.date !== 'string') continue;
+      byDate.set(day.date, {
+        date: day.date,
+        secs: Number(day.secs) || 0,
+        sessions: Number(day.sessions) || 0,
+        homeSecs: Number(day.homeSecs) || 0
+      });
+    }
+    const days = [];
+    const now = new Date();
+    for (let i = TREND_DAYS - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      days.push(byDate.get(key) || { date: key, secs: 0, sessions: 0, homeSecs: 0 });
+    }
+    return days;
+  }
+
+  function trendChartSVG(days, valueOf, formatValue) {
+    const W = 420;
+    const H = 170;
+    const padL = 40;
+    const padR = 14;
+    const padT = 14;
+    const padB = 26;
+    const values = days.map(valueOf);
+    const max = Math.max(1, ...values);
+    const maxY = max * 1.15;
+    const stepX = days.length > 1 ? (W - padL - padR) / (days.length - 1) : 0;
+    const xOf = index => padL + index * stepX;
+    const yOf = value => H - padB - (Math.max(0, Math.min(maxY, value)) / maxY) * (H - padT - padB);
+    const grid = [0, 0.5, 1].map(part => {
+      const y = yOf(maxY * part);
+      return `<line class="perf-grid" x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" /><text class="perf-axis" x="${padL - 8}" y="${(y + 3).toFixed(1)}" text-anchor="end">${escapeHTML(formatValue(maxY * part))}</text>`;
+    }).join('');
+    const path = values.map((value, index) => `${index ? 'L' : 'M'}${xOf(index).toFixed(1)} ${yOf(value).toFixed(1)}`).join(' ');
+    const area = `${path} L${xOf(values.length - 1).toFixed(1)} ${(H - padB).toFixed(1)} L${xOf(0).toFixed(1)} ${(H - padB).toFixed(1)} Z`;
+    const ticks = [0, Math.floor((days.length - 1) / 2), days.length - 1].map(index =>
+      `<text class="perf-axis" x="${xOf(index).toFixed(1)}" y="${H - 8}" text-anchor="middle">${escapeHTML(days[index].date.slice(5))}</text>`).join('');
+    const dots = values.map((value, index) => `<circle class="trend-dot" cx="${xOf(index).toFixed(1)}" cy="${yOf(value).toFixed(1)}" r="1.8" />`).join('');
+    return `${grid}${ticks}<path class="trend-area" d="${area}" /><path class="perf-line perf-line-fps" d="${path}" />${dots}`;
+  }
+
+  function trendCard(title, total, days, valueOf, formatValue) {
+    return `<div class="solid-card trend-card">
+      <div class="trend-head"><span class="item-title">${escapeHTML(title)}</span><span class="trend-total">${escapeHTML(total)}</span></div>
+      <svg class="perf-chart" viewBox="0 0 420 170" role="img" aria-label="${escapeHTML(title)}">${trendChartSVG(days, valueOf, formatValue)}</svg>
+    </div>`;
+  }
+
+  function renderTrendCharts() {
+    const wrap = document.getElementById('playTrendCharts');
+    if (!wrap) return;
+    const days = trendDays(state.playDaily);
+    const sessions = days.reduce((sum, day) => sum + day.sessions, 0);
+    const secs = days.reduce((sum, day) => sum + day.secs, 0);
+    const home = days.reduce((sum, day) => sum + day.homeSecs, 0);
+    wrap.innerHTML = [
+      trendCard('每日会话数', `近 ${TREND_DAYS} 天共 ${sessions} 次`, days, day => day.sessions, value => String(Math.round(value))),
+      trendCard('每日游玩时长', `近 ${TREND_DAYS} 天共 ${formatHistoryDuration(secs, true)}`, days, day => day.secs / 60, value => `${Math.round(value)} 分钟`),
+      trendCard('每日主页停留', `近 ${TREND_DAYS} 天共 ${formatHistoryDuration(home, true)}`, days, day => day.homeSecs / 60, value => `${Math.round(value)} 分钟`)
+    ].join('');
+  }
+
   function renderGameHistory() {
     const statsList = document.getElementById('gameStatsList');
     const historyList = document.getElementById('gameHistoryList');
@@ -3472,6 +3555,14 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     }
     document.getElementById('statLastPlayed').textContent = latest ? latest.item.title : '—';
     document.getElementById('statLastPlayedSub').textContent = latest ? formatHistoryDate(latest.item.lastPlayed) : '尚未记录';
+    const daily = Array.isArray(state.playDaily) ? state.playDaily : [];
+    const homeSecs = daily.reduce((sum, day) => sum + (Number(day?.homeSecs) || 0), 0);
+    const homeDays = daily.filter(day => (Number(day?.homeSecs) || 0) > 0).length;
+    const homeValue = document.getElementById('statHomePlaytime');
+    const homeSub = document.getElementById('statHomePlaytimeSub');
+    if (homeValue) homeValue.textContent = homeSecs ? formatHistoryDuration(homeSecs, true) : '0 分钟';
+    if (homeSub) homeSub.textContent = homeSecs ? `共 ${homeDays} 天有记录` : 'Roblox 已打开但未进入体验的时间';
+    renderTrendCharts();
     document.getElementById('gameStatsHint').textContent = stats.length ? `共 ${stats.length} 个游戏` : '按累计游玩时长排序';
     document.getElementById('gameHistoryHint').textContent = history.length ? `最近 ${history.length} 次会话` : '最近 200 次';
     const clearBtn = document.getElementById('clearGameHistoryBtn');
@@ -3507,6 +3598,15 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
           <span class="item-desc">${Number(scene.sessions) || 0} 次</span>
         </div>
       </div>`).join('');
+        const dailySeries = Array.isArray(item.daily) ? item.daily : [];
+        const detailDays = trendDays(dailySeries);
+        const detailSessions = detailDays.reduce((sum, day) => sum + day.sessions, 0);
+        const detailSecs = detailDays.reduce((sum, day) => sum + day.secs, 0);
+        const detailCharts = dailySeries.length ? `<div class="trend-grid trend-grid-inline">
+          ${trendCard('每日会话数', `近 ${TREND_DAYS} 天共 ${detailSessions} 次`, detailDays, day => day.sessions, value => String(Math.round(value)))}
+          ${trendCard('每日游玩时长', `近 ${TREND_DAYS} 天共 ${formatHistoryDuration(detailSecs, true)}`, detailDays, day => day.secs / 60, value => `${Math.round(value)} 分钟`)}
+        </div>` : '';
+        const detail = `${sceneRows ? `<div class="history-scenes">${sceneRows}</div>` : ''}${detailCharts || (!sceneRows ? '<div class="history-empty">暂无更多数据</div>' : '')}`;
         return `
       <div class="m3e-list-item">
         <div class="game-history-main">
@@ -3520,8 +3620,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
           <strong class="history-duration">${escapeHTML(formatHistoryDuration(total, true))}</strong>
           <span class="item-desc">占 ${share}%${extra.length ? ` · ${extra.length} 个场景` : ''}</span>
         </div>
-        ${extra.length ? `<button type="button" class="history-toggle" data-history-toggle="${escapeHTML(key)}" aria-expanded="${open}" aria-label="${open ? '收起场景' : '展开场景'}"><span class="ico sm${open ? ' flipped' : ''}">${svgIcon('chevronDown')}</span></button>` : ''}
-      </div>${open && sceneRows ? `<div class="history-scenes">${sceneRows}</div>` : ''}`;
+        <button type="button" class="history-toggle" data-history-toggle="${escapeHTML(key)}" aria-expanded="${open}" aria-label="${open ? '收起详情' : '展开详情'}"><span class="ico sm${open ? ' flipped' : ''}">${svgIcon('chevronDown')}</span></button>
+      </div>${open ? `<div class="history-detail">${detail}</div>` : ''}`;
       }).join('');
       for (const button of statsList.querySelectorAll('[data-history-toggle]')) {
         button.addEventListener('click', () => {
@@ -3742,7 +3842,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
   function syncFriendNotifyControls() {
     const enabled = state.friendsNotify !== false;
-    for (const id of ['swFriendNotifyGameOnly', 'swFriendNotifyInGameOnly', 'previewFriendNotifyBtn']) {
+    for (const id of ['swFriendNotifyGameOnly', 'swFriendNotifyInGameOnly', 'swFriendNotifyPinnedOnly', 'previewFriendNotifyBtn']) {
       const el = document.getElementById(id);
       if (el) el.disabled = !enabled;
     }
@@ -3754,6 +3854,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     setSwitchState(document.getElementById('swActivityTracking'), state.integrations.activityTracking);
     document.getElementById('hudTrackingGuide').hidden = state.integrations.activityTracking;
     setSwitchState(document.getElementById('swServerLocation'), state.integrations.serverLocation);
+    setSwitchState(document.getElementById('swBoosterCheck'), state.integrations.boosterCheck === true);
     setSwitchState(document.getElementById('swDiscordRpc'), state.integrations.discordRpc);
     setSwitchState(document.getElementById('swDiscordJoin'), state.integrations.discordJoin);
     setSwitchState(document.getElementById('swMultiInstance'), state.integrations.multiInstance);
@@ -3775,6 +3876,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     setSwitchState(document.getElementById('swFriendNotify'), state.friendsNotify !== false);
     setSwitchState(document.getElementById('swFriendNotifyGameOnly'), state.friendsNotifyGameOnly === true);
     setSwitchState(document.getElementById('swFriendNotifyInGameOnly'), state.friendsNotifyInGameOnly === true);
+    setSwitchState(document.getElementById('swFriendNotifyPinnedOnly'), state.friendsNotifyPinnedOnly === true);
     syncFriendNotifyControls();
     if (state.launcherAutoUpdate === false && !appUpdateBusy && appRestart.hidden) {
       appStatus.textContent = '自动更新已关闭，可随时手动检查启动器更新。';
@@ -4050,6 +4152,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     }
     if (!extra.rejoinJob && !extra.jobId && (mode === 'multi' || (mode === 'player' && state.integrations.multiInstance)) &&
         !await confirmAction('客户端可能拒绝新实例或关闭已有窗口。仍尝试启动吗？')) return;
+    if (isTauri && mode !== 'studio' && state.integrations.boosterCheck === true) {
+      const status = await invoke('accelerator_status').catch(() => null);
+      if (status?.enabled && status.ok === false &&
+          !await confirmAction('未检测到游戏加速器或代理，且无法直接连接 Roblox。可能无法进入游戏，仍要启动吗？')) return;
+    }
     if (launching || splash.active) return;
     const config = getConfig();
     const safe = extra.safe === true;
@@ -4125,6 +4232,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       friendsNotify: state.friendsNotify !== false,
       friendsNotifyGameOnly: state.friendsNotifyGameOnly === true,
       friendsNotifyInGameOnly: state.friendsNotifyInGameOnly === true,
+      friendsNotifyPinnedOnly: state.friendsNotifyPinnedOnly === true,
       backgrounds: {
         ui: normalizeBackground(state.backgrounds?.ui),
         launch: normalizeBackground(state.backgrounds?.launch)
@@ -4503,7 +4611,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       control.focus({ preventScroll: true });
     });
     [['swActivityTracking', 'activityTracking'], ['swServerLocation', 'serverLocation'],
-     ['swDiscordRpc', 'discordRpc'], ['swDiscordJoin', 'discordJoin'], ['swMultiInstance', 'multiInstance']]
+     ['swDiscordRpc', 'discordRpc'], ['swDiscordJoin', 'discordJoin'], ['swMultiInstance', 'multiInstance'],
+     ['swBoosterCheck', 'boosterCheck']]
       .forEach(([id, key]) => {
         document.getElementById(id).addEventListener('change', e => {
           state.integrations[key] = getSwitchState(e.target);
@@ -4823,7 +4932,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
       void tauri.call('apply_friend_notify', {
         notify: state.friendsNotify !== false,
         gameOnly: state.friendsNotifyGameOnly === true,
-        inGameOnly: state.friendsNotifyInGameOnly === true
+        inGameOnly: state.friendsNotifyInGameOnly === true,
+        pinnedOnly: state.friendsNotifyPinnedOnly === true
       }).catch(error => showSnackbar(`无法应用好友通知设置：${error}`, 'alert'));
     };
     document.getElementById('swFriendNotify')?.addEventListener('change', e => {
@@ -4839,6 +4949,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     });
     document.getElementById('swFriendNotifyInGameOnly')?.addEventListener('change', e => {
       state.friendsNotifyInGameOnly = getSwitchState(e.target);
+      pushFriendNotify();
+      markDirty(true);
+    });
+    document.getElementById('swFriendNotifyPinnedOnly')?.addEventListener('change', e => {
+      state.friendsNotifyPinnedOnly = getSwitchState(e.target);
       pushFriendNotify();
       markDirty(true);
     });

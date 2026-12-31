@@ -481,6 +481,7 @@ fn record_history(app:&AppHandle,session:&Session)->Result<(),String>{
     let place_name=session.experience.place_name().unwrap_or("").trim().chars().take(96).collect::<String>();
     let scene=if is_main{String::new()}else{place_name.clone()};
     let game_id=universe.map(|id|format!("u{id}")).unwrap_or_else(||place.clone());
+    let date=chrono::Local::now().format("%Y-%m-%d").to_string();
     let mut config=read_config(app)?;
     let mut history=game_history_from_config(&config);
     history.insert(0,GameHistoryEntry{
@@ -498,22 +499,27 @@ fn record_history(app:&AppHandle,session:&Session)->Result<(),String>{
             stat.last_played=now.clone();
             if is_main { stat.main_secs=stat.main_secs.saturating_add(duration); }
             add_scene_stat(stat,&place,&place_name,duration,is_main,&now);
+            add_day_stat(&mut stat.daily,&date,duration,1,0);
         }
         None=>{
             let mut stat=GameStat{
                 id:game_id,title,total_secs:duration,sessions:1,last_played:now.clone(),letter,
-                main_secs:if is_main{duration}else{0},scenes:Vec::new(),
+                main_secs:if is_main{duration}else{0},scenes:Vec::new(),daily:Vec::new(),
             };
             add_scene_stat(&mut stat,&place,&place_name,duration,is_main,&now);
+            add_day_stat(&mut stat.daily,&date,duration,1,0);
             stats.insert(0,stat)
         }
     }
     stats.sort_by(|a,b|b.last_played.cmp(&a.last_played));
     stats.truncate(200);
+    let mut daily=play_daily_from_config(&config);
+    add_day_stat(&mut daily,&date,duration,1,0);
     config["gameHistory"]=json!(history);
     config["gameStats"]=json!(stats);
+    config["playDaily"]=json!(daily);
     write_config(app,&config)?;
-    let _=app.emit("vstarstrap:game-history-updated",json!({"history":history,"stats":stats}));
+    let _=app.emit("vstarstrap:game-history-updated",json!({"history":history,"stats":stats,"daily":daily}));
     Ok(())
 }
 
@@ -758,6 +764,40 @@ impl Session {
     }
 }
 
+/// Adds time spent in the Roblox app outside any experience to today's totals.
+fn record_home_time(app:&AppHandle,secs:u64){
+    if secs==0{return;}
+    let state=app.state::<RuntimeState>();
+    let _guard=lock(&state.config);
+    let Ok(mut config)=read_config(app) else{return;};
+    let date=chrono::Local::now().format("%Y-%m-%d").to_string();
+    let mut daily=play_daily_from_config(&config);
+    add_day_stat(&mut daily,&date,0,0,secs);
+    config["playDaily"]=json!(daily);
+    if write_config(app,&config).is_ok() {
+        let _=app.emit("vstarstrap:play-daily-updated",json!({"daily":daily}));
+    }
+}
+
+/// Counts the time the Player process is open without a confirmed experience.
+struct HomeTracker { since: Option<Instant> }
+impl HomeTracker {
+    fn tick(&mut self, app:&AppHandle, tracking:bool, on_home:bool) {
+        let now=Instant::now();
+        if tracking && on_home {
+            let since=*self.since.get_or_insert(now);
+            let elapsed=now.duration_since(since);
+            if elapsed>=Duration::from_secs(30) {
+                self.since=Some(now);
+                record_home_time(app,elapsed.as_secs());
+            }
+        } else if let Some(since)=self.since.take() {
+            let elapsed=now.duration_since(since);
+            if elapsed>=Duration::from_secs(5) {record_home_time(app,elapsed.as_secs());}
+        }
+    }
+}
+
 fn watch(app:AppHandle){
     let state=app.state::<RuntimeState>();
     let http=activity_client();
@@ -769,6 +809,7 @@ fn watch(app:AppHandle){
     let mut session:Option<Session>=None;
     let mut previous=None;
     let mut last_poll=Instant::now();
+    let mut home=HomeTracker{since:None};
     loop {
         thread::sleep(Duration::from_millis(900));
         let prefs=lock(&state.tracking).clone();
@@ -789,8 +830,8 @@ fn watch(app:AppHandle){
             signals=Signals::new();
             tail=Tail::default();
         }
-        let Some(root)=root.as_deref() else{continue;};
-        let Some(since)=prefs.since else{continue;};
+        let Some(root)=root.as_deref() else{home.tick(&app,false,false);continue;};
+        let Some(since)=prefs.since else{home.tick(&app,false,false);continue;};
 
         // If tracking is enabled after Player already opened its log, bootstrap its current
         // confirmed join instead of waiting for the next game. This only reads the recent tail.
@@ -845,6 +886,8 @@ fn watch(app:AppHandle){
             }
         }
         if let Some(game)=session.as_mut(){game.tick(&app,&prefs,&mut discord,http.as_ref(),&mut catalog);}
+        let on_home=session.is_none() && running(Target::Player.exe()).is_ok_and(|ids|!ids.is_empty());
+        home.tick(&app,true,on_home);
     }
 }
 
