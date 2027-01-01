@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.5.1-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.5.0-alpha...v0.5.1-alpha) (2027-01-01)
+
+
+### 新功能
+
+* combined trend chart, per-game and per-scene details, compact history lists and a visible performance report for 0.6.1-alpha ([485e0d5](https://github.com/IFIAnder/VStarstrap/commit/485e0d52bfb3ef6c8e06d0f50105aa7a402886e0))
+* daily play trends, accelerator check, pinned-only friend alerts and default activity tracking for 0.6.0-alpha ([6f320d9](https://github.com/IFIAnder/VStarstrap/commit/6f320d98cb03fa634290a9ae2522b74e1781b7a7))
+* danmaku overlay, launcher account for RB-Linker, real-time friends, performance alerts and stacked notifications for 0.5.5-alpha ([c356b96](https://github.com/IFIAnder/VStarstrap/commit/c356b965e586b1c3b811451b4aabd06183cad02a))
+* show the accelerator check as a step inside the launch window ([f9efa13](https://github.com/IFIAnder/VStarstrap/commit/f9efa13e590a6b665d5ef26249ab68127f16f168))
+* Simplified Chinese, Traditional Chinese and English interface languages for 0.5.7-alpha ([07e546f](https://github.com/IFIAnder/VStarstrap/commit/07e546f5ffc5a4446f481ccf998ae71e47be1b57))
+
+
+### 问题修复
+
+* private-server friend joins, private server detection and D3D11 FPS sampling for 0.5.6-alpha ([db56b96](https://github.com/IFIAnder/VStarstrap/commit/db56b9619ab092a06abb69af2d13b1bcaec6993e))
+* private-server joins, single instance, stat icons, optional upgrades, unlimited FPS and offline sign-in for 0.5.8-alpha ([33a279d](https://github.com/IFIAnder/VStarstrap/commit/33a279da4362f06f2da86e1b9c52841c49e07e39))
+* restore window close after tray shortcut, move session overlay switches into the in-game overlay for 0.5.9-alpha ([7946d0e](https://github.com/IFIAnder/VStarstrap/commit/7946d0e5d2f20a106a8ed5eb0f77c3f56cee6193))
+* show point values when hovering trend and performance charts ([274bb89](https://github.com/IFIAnder/VStarstrap/commit/274bb891880636216c472ca49235aaac3f4162da))
+* show the interface language setting full width instead of a stretched grid cell ([f5a0737](https://github.com/IFIAnder/VStarstrap/commit/f5a0737136e7606b25733712393864c25c076dc3))
+
 ## [0.6.1-alpha](https://github.com/IFIAnder/VStarstrap/compare/v0.6.0-alpha...v0.6.1-alpha) (2027-01-01)
 
 
