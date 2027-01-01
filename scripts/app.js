@@ -4394,11 +4394,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     }
     if (!extra.rejoinJob && !extra.jobId && (mode === 'multi' || (mode === 'player' && state.integrations.multiInstance)) &&
         !await confirmAction('客户端可能拒绝新实例或关闭已有窗口。仍尝试启动吗？')) return;
-    if (isTauri && mode !== 'studio' && state.integrations.boosterCheck === true) {
-      const status = await invoke('accelerator_status').catch(() => null);
-      if (status?.enabled && status.ok === false &&
-          !await confirmAction('未检测到游戏加速器或代理，且无法直接连接 Roblox。可能无法进入游戏，仍要启动吗？')) return;
-    }
     if (launching || splash.active) return;
     const config = getConfig();
     const safe = extra.safe === true;
@@ -4412,6 +4407,35 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
     });
     await opening;
     if (cancelRequested) return finishLaunch({ mode, error: '启动流程已取消' });
+    // The accelerator/proxy check is a visible step of the launch window, so the
+    // window appears immediately and the network probe never delays it.
+    if (isTauri && mode !== 'studio' && state.integrations.boosterCheck === true) {
+      splash.progress({
+        pct: 6,
+        title: '正在检查加速器与代理',
+        sub: '检查常见游戏加速器、系统代理与直连可达性',
+        logLine: '[VStarstrap] 检查加速器与代理'
+      });
+      const status = await invoke('accelerator_status').catch(() => null);
+      if (cancelRequested || !launching) return finishLaunch({ mode, error: '启动流程已取消' });
+      if (launching && status?.enabled && status.ok === false) {
+        splash.progress({
+          pct: 6,
+          title: '未检测到游戏加速器或代理',
+          sub: '无法直接连接 Roblox，可能无法进入游戏',
+          logLine: '[VStarstrap] 未检测到加速器或代理，等待确认'
+        });
+        const proceed = await splash.ask({
+          title: '未检测到游戏加速器或代理',
+          sub: '无法直接连接 Roblox。可能无法进入游戏，仍要启动吗？',
+          confirmLabel: '仍要启动',
+          cancelLabel: '取消启动',
+          logLine: '[VStarstrap] 已确认继续启动'
+        });
+        if (!proceed) return finishLaunch({ mode, error: '启动流程已取消' });
+      }
+    }
+    if (!launching || cancelRequested) return;
     if (handlers.onLaunch) launchReady = true;
     await runOperation('launch', { mode, config, ...extra });
     if (handlers.onLaunch && launching) finishLaunch({ mode, started: true });

@@ -16,6 +16,11 @@ export function createLaunchWindow({ desktop, onCancel, report }) {
   const toggle = byId('toggleLaunchLogBtn');
   const action = byId('stopLaunchBtn');
   const reopen = byId('showLaunchLogBtn');
+  const prompt = byId('launchPrompt');
+  const promptTitle = byId('launchPromptTitle');
+  const promptText = byId('launchPromptText');
+  const promptContinue = byId('launchPromptContinue');
+  const promptCancel = byId('launchPromptCancel');
   const sample = block.cloneNode(true);
   for (const el of [sample, ...sample.querySelectorAll('*')]) {
     el.removeAttribute('id');
@@ -214,7 +219,19 @@ export function createLaunchWindow({ desktop, onCancel, report }) {
   }
 
   let opening;
+  let pendingPrompt = null;
+  function appendLog(text) {
+    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 10;
+    const line = document.createElement('div');
+    line.textContent = text;
+    log.append(line);
+    if (log.childElementCount > 250) log.firstElementChild.remove();
+    if (atEnd) log.scrollTop = log.scrollHeight;
+  }
+
   function begin(mode, demo = false) {
+    if (pendingPrompt) pendingPrompt(false);
+    prompt.hidden = true;
     preview = demo;
     updating = mode === 'update';
     const task = updating ? '更新' : '启动';
@@ -247,15 +264,38 @@ export function createLaunchWindow({ desktop, onCancel, report }) {
     byId('launchSubStatus').textContent = sub;
     byId('launchPctLabel').textContent = `${value}%`;
     bar.value = value;
-    if (logLine) {
-      const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 10;
-      const line = document.createElement('div');
-      line.textContent = logLine;
-      log.append(line);
-      if (log.childElementCount > 250) log.firstElementChild.remove();
-      if (atEnd) log.scrollTop = log.scrollHeight;
-    }
+    if (logLine) appendLog(logLine);
     if (!cancellable) submitted();
+  }
+
+  // A launch step that needs the user's answer stays inside the launch window
+  // instead of popping a separate dialog (or blocking before the window opens).
+  function ask({ title = '', sub = '', confirmLabel = '仍要启动', cancelLabel = '取消启动', logLine = '' } = {}) {
+    return new Promise(resolve => {
+      if (phase !== 'running') { resolve(false); return; }
+      if (pendingPrompt) pendingPrompt(false);
+      promptTitle.textContent = title;
+      promptText.textContent = sub;
+      promptContinue.textContent = confirmLabel;
+      promptCancel.textContent = cancelLabel;
+      prompt.hidden = false;
+      action.disabled = true;
+      const settle = value => {
+        if (pendingPrompt !== settle) return;
+        pendingPrompt = null;
+        prompt.hidden = true;
+        promptContinue.removeEventListener('click', onContinue);
+        promptCancel.removeEventListener('click', onCancel);
+        action.disabled = false;
+        if (value && logLine) appendLog(logLine);
+        resolve(value);
+      };
+      const onContinue = () => settle(true);
+      const onCancel = () => settle(false);
+      pendingPrompt = settle;
+      promptContinue.addEventListener('click', onContinue);
+      promptCancel.addEventListener('click', onCancel);
+    });
   }
 
   function submitted() {
@@ -273,6 +313,8 @@ export function createLaunchWindow({ desktop, onCancel, report }) {
 
   function finish({ success, cancelled, title, sub }) {
     if (phase === 'idle' || phase === 'closing') return;
+    if (pendingPrompt) pendingPrompt(false);
+    prompt.hidden = true;
     // Preserve the exact last frame through the return animation. Painting
     // a cancellation as an error first would remove the progress rail and
     // recenter a shorter card for a single frame.
@@ -337,8 +379,9 @@ export function createLaunchWindow({ desktop, onCancel, report }) {
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && phase !== 'idle') {
       event.preventDefault();
-      requestClose();
+      if (pendingPrompt) pendingPrompt(false);
+      else requestClose();
     }
   });
-  return { begin, progress, finish, style, cancelFailed, get active() { return phase !== 'idle'; } };
+  return { begin, progress, ask, finish, style, cancelFailed, get active() { return phase !== 'idle'; } };
 }

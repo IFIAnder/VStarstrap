@@ -2091,6 +2091,16 @@
           </div>
           <m3e-linear-progress-indicator id="launchProgressBar" aria-label="启动进度" variant="wavy" value="42" max="100"></m3e-linear-progress-indicator>
         </div>
+        <div class="launch-prompt" id="launchPrompt" role="alertdialog" aria-labelledby="launchPromptTitle" aria-describedby="launchPromptText" hidden>
+          <div class="launch-prompt-copy">
+            <strong class="launch-prompt-title" id="launchPromptTitle"></strong>
+            <span class="launch-prompt-text" id="launchPromptText"></span>
+          </div>
+          <div class="launch-prompt-actions">
+            <m3e-button variant="text" id="launchPromptCancel">取消启动</m3e-button>
+            <m3e-button variant="filled" id="launchPromptContinue">仍要启动</m3e-button>
+          </div>
+        </div>
         <div class="launch-actions">
           <m3e-button variant="text" id="toggleLaunchLogBtn" aria-expanded="false" aria-controls="launchLogBox">
             <span class="ico sm" slot="icon" id="launchLogToggleIcon" data-ico="chevronDown"></span>

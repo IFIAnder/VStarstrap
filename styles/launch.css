@@ -108,6 +108,20 @@ html:not(.desktop) .launch-window .launch-block { max-width: calc(100vw - 32px);
   color: var(--sys-on-surface-variant);
 }
 .launch-log > div + div { margin-top: 4px; }
+.launch-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 16px 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--sys-error-container);
+  color: var(--sys-on-error-container);
+}
+.launch-prompt-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.launch-prompt-title { font-size: 13px; font-weight: 700; }
+.launch-prompt-text { font-size: 12px; line-height: 1.5; opacity: 0.9; }
+.launch-prompt-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .launch-block[data-result="error"] :is(.launch-pct, m3e-linear-progress-indicator) { display: none; }
 .launch-block[data-result="error"] .launch-title { color: var(--sys-error); }
 .launch-block[data-result="error"] .launch-sub { white-space: normal; overflow-wrap: anywhere; max-height: 54px; }
